@@ -117,9 +117,8 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
     if (!existingPosition) return 0
     if (Number(existingPosition.position.szi) > 0 && isBuy) return 0
     if (Number(existingPosition.position.szi) < 0 && !isBuy) return 0
-    const priceQuotient = Number(allMids[selectedAsset]) / Number(existingPosition.position.entryPx)
-    const maxAllowedUsd = Number(existingPosition.position.positionValue) * priceQuotient
-    return maxAllowedUsd
+    // The whole position at mid (positionValue is at mark).
+    return Math.abs(Number(existingPosition.position.szi)) * Number(allMids[selectedAsset])
   }, [isReduceOnly, clearingHouseState, selectedAsset, isBuy, allMids, leverage, withdrawable])
 
   const { address } = useTradingAccount()
