@@ -1,5 +1,6 @@
-// A treasury agent is an API wallet whose private key lives only in this
-// browser. A multisig treasury approves it in hl-tools; AshDex then signs L1
+// A treasury agent is an API wallet whose private key this browser holds.
+// hl-tools makes it and the multisig treasury approves it there; hl-tools then
+// hands the key over (see ./handoff), or it is imported. AshDex signs L1
 // actions (orders, cancels, leverage) for the treasury with it. Each treasury
 // gets its own storage slot, separate from the wallet's own agent key
 // (`agentPrivateKey_<wallet>`), which these helpers never read or write.
@@ -24,6 +25,12 @@ export type TreasuryAgentRecord = {
    */
   validUntil: number | null
   createdAt: number
+  /**
+   * `hltools` when it arrived by hl-tools' handoff link, so hl-tools already
+   * proposed its approval. Absent for keys made by earlier AshDex versions or
+   * imported by hand.
+   */
+  source?: 'hltools'
 }
 
 /** Longest agent name measured to be accepted so far. */
@@ -31,8 +38,12 @@ export const MAX_AGENT_NAME_LENGTH = 16
 
 const STORAGE_PREFIX = 'treasuryAgent_'
 
+/** Every treasury slot for `network` starts with this. */
+export const treasuryAgentStoragePrefix = (network: HyperliquidNetwork): string =>
+  `${STORAGE_PREFIX}${network}_`
+
 export const treasuryAgentStorageKey = (network: HyperliquidNetwork, treasury: Hex): string =>
-  `${STORAGE_PREFIX}${network}_${treasury.toLowerCase()}`
+  `${treasuryAgentStoragePrefix(network)}${treasury.toLowerCase()}`
 
 /** Default name: `ashdex <first 4 hex of the agent address>`, e.g. `ashdex dbe6`. */
 export const defaultAgentName = (agentAddress: Hex): string =>
@@ -76,7 +87,8 @@ const buildRecord = (privateKey: Hex, name: string | undefined, now: number) => 
   return { privateKey, address, name: agentName, validUntil: null, createdAt: now }
 }
 
-const save = (
+/** Write `record` to the treasury's slot, replacing whatever is there. */
+export const saveTreasuryAgent = (
   storage: KeyValueStorage,
   network: HyperliquidNetwork,
   treasury: Hex,
@@ -110,34 +122,6 @@ export const loadTreasuryAgent = (
 }
 
 /**
- * Generate a fresh agent key for the treasury, replacing any stored one. A
- * replacement keeps the stored record's name unless `name` is given, so
- * approving it makes Hyperliquid swap the old agent out (same name) instead
- * of adding another one.
- */
-export const createTreasuryAgent = ({
-  storage,
-  network,
-  treasury,
-  name,
-  now = Date.now(),
-  generateKey = generatePrivateKey
-}: {
-  storage: KeyValueStorage
-  network: HyperliquidNetwork
-  treasury: Hex
-  name?: string
-  now?: number
-  generateKey?: () => Hex
-}): TreasuryAgentRecord => {
-  if (!isAddress(treasury, { strict: false })) throw new Error('Invalid treasury address')
-  const previousName = loadTreasuryAgent(storage, network, treasury)?.name
-  const record = buildRecord(generateKey(), name ?? previousName, now)
-  save(storage, network, treasury, record)
-  return record
-}
-
-/**
  * Store an existing agent key for the treasury (e.g. moved from another
  * browser), replacing any stored one. Throws on an invalid key or name.
  */
@@ -160,24 +144,29 @@ export const importTreasuryAgent = ({
   const key = parsePrivateKey(privateKey)
   if (!key) throw new Error('Private key must be 0x followed by 64 hex characters')
   const record = buildRecord(key, name, now)
-  save(storage, network, treasury, record)
+  saveTreasuryAgent(storage, network, treasury, record)
   return record
 }
 
 /** The key to copy into another browser's import field. */
 export const exportTreasuryAgentKey = (record: TreasuryAgentRecord): Hex => record.privateKey
 
-/** Cache the expiry read from extraAgents. No-op when there is no stored agent. */
+/**
+ * Cache the expiry read from extraAgents, and its listed name when the record
+ * has none yet (a key handed over before Hyperliquid listed it). No-op when
+ * there is no stored agent.
+ */
 export const setTreasuryAgentValidUntil = (
   storage: KeyValueStorage,
   network: HyperliquidNetwork,
   treasury: Hex,
-  validUntil: number | null
+  validUntil: number | null,
+  listedName?: string
 ): TreasuryAgentRecord | null => {
   const record = loadTreasuryAgent(storage, network, treasury)
   if (!record) return null
-  const next = { ...record, validUntil }
-  save(storage, network, treasury, next)
+  const next = { ...record, validUntil, name: record.name || listedName || '' }
+  saveTreasuryAgent(storage, network, treasury, next)
   return next
 }
 
@@ -191,10 +180,11 @@ export const removeTreasuryAgent = (
 
 /**
  * The agent key to sign L1 actions with. In treasury mode it is the treasury's
- * slot, or `null` when none is stored (no trading until one exists); the
- * wallet slot is not read or written. In wallet mode it is the wallet's slot
- * (`walletSlotKey`), created on first use as before. `undefined` means there
- * is no wallet yet, so the caller should leave the current agent as is.
+ * slot, or `null` when none is stored (no trading until one exists), with or
+ * without a wallet; the wallet slot is not read or written. In wallet mode it
+ * is the wallet's slot (`walletSlotKey`), created on first use as before.
+ * `undefined` means wallet mode with no wallet yet, so the caller should leave
+ * the current agent as is.
  */
 export const selectAgentKey = ({
   storage,
@@ -211,14 +201,15 @@ export const selectAgentKey = ({
   walletSlotKey: string
   generateKey?: () => Hex
 }): Hex | null | undefined => {
-  if (walletAddress === zeroAddress) return undefined
-  const account = resolveTradingAccount({ wallet: walletAddress, treasury, network })
+  const wallet = walletAddress === zeroAddress ? undefined : walletAddress
+  const account = resolveTradingAccount({ wallet, treasury, network })
   if (account.mode === 'treasury' && account.treasury) {
     return (
       loadTreasuryAgent(storage, account.treasury.network, account.treasury.address)?.privateKey ??
       null
     )
   }
+  if (!wallet) return undefined
   const stored = storage.getItem(walletSlotKey)
   if (stored) return stored as Hex
   const fresh = generateKey()

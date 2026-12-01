@@ -19,10 +19,7 @@ import {
 } from '@/utils/pendingWithdrawals'
 import type { TreasuryTarget } from '@/utils/tradingAccount'
 import {
-  createTreasuryAgent as createTreasuryAgentRecord,
-  importTreasuryAgent as importTreasuryAgentRecord,
   loadTreasuryAgent,
-  removeTreasuryAgent as removeTreasuryAgentRecord,
   selectAgentKey,
   setTreasuryAgentValidUntil,
   type TreasuryAgentRecord
@@ -123,13 +120,9 @@ interface HyperliquidActions {
   getTimeSinceLastUpdate: (channel?: 'allMids' | 'userState' | 'candles') => string
   setTradingAddress: (address: Hex) => void
   setTreasury: (treasury: TreasuryTarget | null) => void
-  // Treasury agent key slot for the current treasury. Each one re-selects the
-  // signing agent. They throw when no treasury is set or the input is invalid.
-  createTreasuryAgent: (name?: string) => TreasuryAgentRecord
-  importTreasuryAgent: (privateKey: string, name?: string) => TreasuryAgentRecord
-  removeTreasuryAgent: () => void
-  // Remember the expiry seen in extraAgents, so a later disappearance reads as "removed".
-  cacheTreasuryAgentValidUntil: (validUntil: number) => void
+  // Remember the expiry seen in extraAgents, so a later disappearance reads as
+  // "removed", and the listed name when the stored record has none yet.
+  cacheTreasuryAgentValidUntil: (validUntil: number, listedName?: string) => void
   // Rebuild agentWallet + sdkL1ActionClient for the current wallet/treasury.
   applyAgent: () => void
   subscribeLedgerUpdates: (address: Hex) => void
@@ -252,47 +245,18 @@ const store = combine<HyperliquidState, HyperliquidActions>(
         })
       }))
     },
-    createTreasuryAgent: (name?: string) => {
-      const { treasury } = get()
-      if (!treasury) throw new Error('No treasury selected')
-      const record = createTreasuryAgentRecord({
-        storage: localStorage,
-        network: treasury.network,
-        treasury: treasury.address,
-        name
-      })
-      actionsOf(get).applyAgent()
-      return record
-    },
-    importTreasuryAgent: (privateKey: string, name?: string) => {
-      const { treasury } = get()
-      if (!treasury) throw new Error('No treasury selected')
-      const record = importTreasuryAgentRecord({
-        storage: localStorage,
-        network: treasury.network,
-        treasury: treasury.address,
-        privateKey,
-        name
-      })
-      actionsOf(get).applyAgent()
-      return record
-    },
-    cacheTreasuryAgentValidUntil: (validUntil: number) => {
+    cacheTreasuryAgentValidUntil: (validUntil: number, listedName?: string) => {
       const { treasury, treasuryAgent } = get()
-      if (!treasury || !treasuryAgent || treasuryAgent.validUntil === validUntil) return
+      if (!treasury || !treasuryAgent) return
+      if (treasuryAgent.validUntil === validUntil && (treasuryAgent.name || !listedName)) return
       const record = setTreasuryAgentValidUntil(
         localStorage,
         treasury.network,
         treasury.address,
-        validUntil
+        validUntil,
+        listedName
       )
       set({ treasuryAgent: record })
-    },
-    removeTreasuryAgent: () => {
-      const { treasury } = get()
-      if (!treasury) throw new Error('No treasury selected')
-      removeTreasuryAgentRecord(localStorage, treasury.network, treasury.address)
-      actionsOf(get).applyAgent()
     },
     fetchPerpsMeta: async () => {
       const { sdkInfoClient } = get()

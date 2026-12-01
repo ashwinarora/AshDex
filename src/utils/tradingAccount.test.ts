@@ -27,9 +27,15 @@ describe('resolveTradingAccount', () => {
     ).toEqual({ address: TREASURY.address, mode: 'treasury', treasury: TREASURY })
   })
 
-  it('ignores the treasury while disconnected', () => {
+  it('trades for the treasury with no wallet connected', () => {
     expect(
       resolveTradingAccount({ wallet: undefined, treasury: TREASURY, network: 'testnet' })
+    ).toEqual({ address: TREASURY.address, mode: 'treasury', treasury: TREASURY })
+  })
+
+  it('has no account while disconnected with a treasury from the other network', () => {
+    expect(
+      resolveTradingAccount({ wallet: undefined, treasury: TREASURY, network: 'mainnet' })
     ).toEqual({ address: undefined, mode: 'wallet' })
   })
 

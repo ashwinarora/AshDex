@@ -1,5 +1,5 @@
-// Link from AshDex to hl-tools' multisig propose form, prefilled to approve a
-// treasury agent. Only public identifiers go in the URL; the key stays here.
+// Links from AshDex to hl-tools' multisig pages. Only public identifiers go in
+// the URL, never a key.
 import type { Hex } from 'viem'
 import type { HyperliquidNetwork } from '@/utils/tradingAccount'
 
@@ -12,6 +12,27 @@ export const normalizeAgentDays = (days: number | undefined): AgentDays =>
   AGENT_DAYS_OPTIONS.includes(days as AgentDays) ? (days as AgentDays) : DEFAULT_AGENT_DAYS
 
 /**
+ * `<hltools>/multisig/propose?network=…&treasury=…&kind=trade`: hl-tools'
+ * "Enable trading" form, which makes the trading key there and hands it to
+ * AshDex once the co-signers approve it. `null` without a usable base.
+ */
+export const buildEnableTradingUrl = ({
+  hltoolsUrl,
+  network,
+  treasury
+}: {
+  hltoolsUrl: string
+  network: HyperliquidNetwork
+  treasury: Hex
+}): string | null =>
+  hltoolsLink(hltoolsUrl, '/multisig/propose', [
+    ['network', network],
+    ['treasury', treasury],
+    ['kind', 'trade']
+  ])
+
+/**
+ * Keys made by earlier AshDex versions, still waiting for approval:
  * `<hltools>/multisig/propose?network=…&treasury=…&kind=approveAgent&agentAddress=…&agentName=…&agentDays=…`.
  * `agentName` has no ` valid_until` suffix: hl-tools adds it from the
  * proposal's own nonce and `agentDays`. Returns `null` when `hltoolsUrl` is
@@ -104,6 +125,10 @@ export const buildTreasuryPageUrl = ({
   network: HyperliquidNetwork
   treasury: Hex
 }): string | null => hltoolsLink(hltoolsUrl, `/multisig/t/${network}/${treasury}`, [])
+
+/** hl-tools' guide to API wallets and trading for a treasury, or `null` without a usable base. */
+export const buildApiWalletsDocsUrl = (hltoolsUrl: string): string | null =>
+  hltoolsLink(hltoolsUrl, '/docs/multisig/actions/api-wallets', [])
 
 /**
  * `path` under `hltoolsUrl` (keeping any base path), with `params` encoded by

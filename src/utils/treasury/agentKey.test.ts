@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { privateKeyToAccount } from 'viem/accounts'
 import { zeroAddress, type Hex } from 'viem'
 import {
-  createTreasuryAgent,
   defaultAgentName,
   exportTreasuryAgentKey,
   importTreasuryAgent,
@@ -10,6 +9,7 @@ import {
   normalizeAgentName,
   parsePrivateKey,
   removeTreasuryAgent,
+  saveTreasuryAgent,
   selectAgentKey,
   setTreasuryAgentValidUntil,
   treasuryAgentStorageKey,
@@ -76,14 +76,14 @@ describe('parsePrivateKey', () => {
   })
 })
 
-describe('create / load / remove', () => {
-  it('creates, stores and loads a record', () => {
-    const record = createTreasuryAgent({
+describe('import / load / remove', () => {
+  it('stores and loads a record', () => {
+    const record = importTreasuryAgent({
       storage,
       network: 'testnet',
       treasury: TREASURY,
-      now: 1000,
-      generateKey: () => KEY_A
+      privateKey: KEY_A,
+      now: 1000
     })
     expect(record).toEqual({
       privateKey: KEY_A,
@@ -97,72 +97,62 @@ describe('create / load / remove', () => {
   })
 
   it('finds the record whatever the treasury address casing', () => {
-    createTreasuryAgent({
-      storage,
-      network: 'testnet',
-      treasury: TREASURY,
-      generateKey: () => KEY_A
-    })
+    importTreasuryAgent({ storage, network: 'testnet', treasury: TREASURY, privateKey: KEY_A })
     const lower = TREASURY.toLowerCase() as Hex
     expect(loadTreasuryAgent(storage, 'testnet', lower)?.address).toBe(ADDR_A)
   })
 
   it('uses a custom name and rejects a bad one', () => {
-    const record = createTreasuryAgent({
+    const record = importTreasuryAgent({
       storage,
       network: 'testnet',
       treasury: TREASURY,
-      name: 'desk 1',
-      generateKey: () => KEY_A
+      privateKey: KEY_A,
+      name: 'desk 1'
     })
     expect(record.name).toBe('desk 1')
     expect(() =>
-      createTreasuryAgent({
+      importTreasuryAgent({
         storage,
         network: 'testnet',
         treasury: TREASURY,
-        name: 'x'.repeat(17),
-        generateKey: () => KEY_B
+        privateKey: KEY_B,
+        name: 'x'.repeat(17)
       })
     ).toThrow(/1-16 characters/)
-    // The failed create left the earlier record in place.
+    // The failed import left the earlier record in place.
     expect(loadTreasuryAgent(storage, 'testnet', TREASURY)?.name).toBe('desk 1')
-  })
-
-  it('reuses the stored name when replacing a key', () => {
-    createTreasuryAgent({
-      storage,
-      network: 'testnet',
-      treasury: TREASURY,
-      generateKey: () => KEY_A
-    })
-    const replaced = createTreasuryAgent({
-      storage,
-      network: 'testnet',
-      treasury: TREASURY,
-      generateKey: () => KEY_B
-    })
-    expect(replaced.address).toBe(privateKeyToAccount(KEY_B).address)
-    expect(replaced.name).toBe(defaultAgentName(ADDR_A))
-    expect(replaced.validUntil).toBeNull()
   })
 
   it('rejects an invalid treasury address', () => {
     expect(() =>
-      createTreasuryAgent({ storage, network: 'testnet', treasury: '0x1234' as Hex })
+      importTreasuryAgent({
+        storage,
+        network: 'testnet',
+        treasury: '0x1234' as Hex,
+        privateKey: KEY_A
+      })
     ).toThrow(/treasury/)
   })
 
   it('never touches the wallet agent slot', () => {
-    createTreasuryAgent({
-      storage,
-      network: 'testnet',
-      treasury: TREASURY,
-      generateKey: () => KEY_A
-    })
+    importTreasuryAgent({ storage, network: 'testnet', treasury: TREASURY, privateKey: KEY_A })
     removeTreasuryAgent(storage, 'testnet', TREASURY)
     expect(storage.getItem(WALLET_SLOT)).toBe(KEY_B)
     expect([...storage.data.keys()]).toEqual([WALLET_SLOT])
+  })
+
+  it('saves a record as given', () => {
+    const record = {
+      privateKey: KEY_A,
+      address: ADDR_A,
+      name: '',
+      validUntil: null,
+      createdAt: 7,
+      source: 'hltools' as const
+    }
+    saveTreasuryAgent(storage, 'testnet', TREASURY, record)
+    expect(loadTreasuryAgent(storage, 'testnet', TREASURY)).toEqual(record)
   })
 
   it('returns null for malformed entries', () => {
@@ -188,11 +178,11 @@ describe('create / load / remove', () => {
 
 describe('import / export', () => {
   it('round-trips a key and derives the address', () => {
-    const created = createTreasuryAgent({
+    const created = importTreasuryAgent({
       storage,
       network: 'testnet',
       treasury: TREASURY,
-      generateKey: () => KEY_A
+      privateKey: KEY_A
     })
     const other = memoryStorage()
     const imported = importTreasuryAgent({
@@ -217,11 +207,11 @@ describe('import / export', () => {
 
 describe('setTreasuryAgentValidUntil', () => {
   it('caches the expiry on the stored record', () => {
-    createTreasuryAgent({
+    importTreasuryAgent({
       storage,
       network: 'testnet',
       treasury: TREASURY,
-      generateKey: () => KEY_A
+      privateKey: KEY_A
     })
     expect(
       setTreasuryAgentValidUntil(storage, 'testnet', TREASURY, 1794258383189)?.validUntil
@@ -231,6 +221,18 @@ describe('setTreasuryAgentValidUntil', () => {
 
   it('is a no-op without a stored agent', () => {
     expect(setTreasuryAgentValidUntil(storage, 'testnet', TREASURY, 1)).toBeNull()
+  })
+
+  it('fills in the listed name only when the record has none', () => {
+    const slot = { privateKey: KEY_A, address: ADDR_A, validUntil: null, createdAt: 1 }
+    saveTreasuryAgent(storage, 'testnet', TREASURY, { ...slot, name: '' })
+    expect(setTreasuryAgentValidUntil(storage, 'testnet', TREASURY, 9, 'ashdex 7b67a1')?.name).toBe(
+      'ashdex 7b67a1'
+    )
+    saveTreasuryAgent(storage, 'testnet', TREASURY, { ...slot, name: 'desk 1' })
+    expect(setTreasuryAgentValidUntil(storage, 'testnet', TREASURY, 9, 'ashdex 7b67a1')?.name).toBe(
+      'desk 1'
+    )
   })
 })
 
@@ -252,11 +254,11 @@ describe('selectAgentKey', () => {
   })
 
   it('uses the treasury slot in treasury mode and leaves the wallet slot alone', () => {
-    createTreasuryAgent({
+    importTreasuryAgent({
       storage,
       network: 'testnet',
       treasury: TREASURY,
-      generateKey: () => KEY_A
+      privateKey: KEY_A
     })
     expect(selectAgentKey({ storage, ...args, treasury })).toBe(KEY_A)
     expect(storage.getItem(WALLET_SLOT)).toBe(KEY_B)
@@ -269,20 +271,29 @@ describe('selectAgentKey', () => {
   })
 
   it('falls back to the wallet slot for a treasury on the other network', () => {
-    createTreasuryAgent({
+    importTreasuryAgent({
       storage,
       network: 'mainnet',
       treasury: TREASURY,
-      generateKey: () => KEY_A
+      privateKey: KEY_A
     })
     expect(
       selectAgentKey({ storage, ...args, treasury: { address: TREASURY, network: 'mainnet' } })
     ).toBe(KEY_B)
   })
 
-  it('returns undefined before a wallet is known', () => {
+  it('returns undefined in wallet mode before a wallet is known', () => {
     expect(
-      selectAgentKey({ storage, ...args, walletAddress: zeroAddress, treasury })
+      selectAgentKey({ storage, ...args, walletAddress: zeroAddress, treasury: null })
     ).toBeUndefined()
+  })
+
+  it('uses the treasury slot with no wallet connected', () => {
+    importTreasuryAgent({ storage, network: 'testnet', treasury: TREASURY, privateKey: KEY_A })
+    expect(selectAgentKey({ storage, ...args, walletAddress: zeroAddress, treasury })).toBe(KEY_A)
+    const empty = memoryStorage()
+    expect(
+      selectAgentKey({ storage: empty, ...args, walletAddress: zeroAddress, treasury })
+    ).toBeNull()
   })
 })

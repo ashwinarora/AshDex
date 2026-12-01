@@ -1,8 +1,7 @@
 'use client'
 import React, { useState, useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useConnection } from 'wagmi'
-import { useTradingAccount } from '@/hooks/useTradingAccount'
+import { useHasTradingAccount, useTradingAccount } from '@/hooks/useTradingAccount'
 import {
   useReactTable,
   getCoreRowModel,
@@ -48,7 +47,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 const columnHelper = createColumnHelper<hl.UserFillsResponse[number]>()
 
 const TradeHistoryTable: React.FC<{ isRTL: boolean }> = ({ isRTL }) => {
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const { address } = useTradingAccount()
   const { spotKeyToName } = useSpotMeta()
   const outcomeLabel = useOutcomeCoinLabel()

@@ -1,5 +1,5 @@
 'use client'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import WalletNotConnected from '@/components/ConnectWalletModal/DisconnectedWalletState'
 import { useState, useMemo, useEffect } from 'react'
 import { useHyperliquidStore, useIsUnified } from '@/store/HyperliquidStore'
@@ -53,7 +53,7 @@ type BalanceData = {
 }
 
 const Balances = ({ isRTL, isHideSmallBalances }: BalanceProps) => {
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const { spotKeyToName } = useSpotMeta()
 
   const { clearingHouseState, spotState, spotAssetContext } = useHyperliquidStore(

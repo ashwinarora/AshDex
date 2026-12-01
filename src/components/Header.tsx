@@ -10,14 +10,13 @@ import BridgeButton from './Bridge/BridgeButton'
 import NetworkSwitchButton from './NetworkSwitchButton'
 import FaucetButton from './Faucet/FaucetButton'
 import { useTreasuryLinkOut } from './Treasury/TreasuryLinkOut'
+import AccountPill from './Treasury/AccountPill'
 import ashdexLogo from '@/assets/images/logo.svg'
 import { NavigationMenu, NavigationMenuItem, NavigationMenuLink } from './ui/navigation-menu'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from './ui/dropdown-menu'
 import { Button } from './ui/button'
@@ -29,18 +28,12 @@ import {
   IconMenu,
   IconStackPop,
   IconWallet,
-  IconBuildingBridge,
-  IconBuildingBank,
-  IconArrowBackUp,
-  IconSettings
+  IconBuildingBridge
 } from '@tabler/icons-react'
 import WithdrawModal from './DepositWithdraw/WithdrawModal'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import BridgeModal from './Bridge/BridgeModal'
-import { useAccountAbstraction, useHyperliquidStore } from '@/store/HyperliquidStore'
-import { useTradingAccount } from '@/hooks/useTradingAccount'
-import { HYPERLIQUID_NETWORK } from '@/utils/constants'
-import { treasuryPageHref } from '@/utils/treasury/route'
+import { useAccountAbstraction } from '@/store/HyperliquidStore'
 
 type MenuItem = {
   name: string
@@ -59,8 +52,6 @@ const Header: FC = () => {
   const { openConnectWalletModal } = useWalletModal()
   const { isTreasury, hrefFor } = useTreasuryLinkOut()
   const treasuryWithdrawHref = hrefFor('withdraw3')
-  const { treasury } = useTradingAccount()
-  const setTreasury = useHyperliquidStore((s) => s.setTreasury)
   const { isMobile } = useScreenSize()
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
@@ -110,11 +101,8 @@ const Header: FC = () => {
   }
   const activeMenu = getActiveMenu(pathname ?? '', mobileMenu)
 
-  // The account shown in the header button: the treasury while trading for one.
-  const shownAddress = treasury?.address ?? walletId
-
   const handleCopy = () => {
-    if (shownAddress) navigator.clipboard.writeText(shownAddress)
+    if (walletId) navigator.clipboard.writeText(walletId)
     toast.success('Copied to clipboard')
   }
 
@@ -238,6 +226,7 @@ const Header: FC = () => {
         <NetworkSwitchButton />
         <FaucetButton />
         {!isMobile && <BridgeButton />}
+        <AccountPill />
         {isWalletConnected ? (
           <div className="flex items-center gap-2">
             <DropdownMenu>
@@ -248,17 +237,6 @@ const Header: FC = () => {
                   className="flex text-white text-xs items-center gap-2"
                   data-testid="header-wallet-button"
                 >
-                  {isTreasury && (
-                    <span
-                      className="rounded-sm bg-primary/20 text-primary text-[10px] px-1.5 py-0.5 font-medium flex items-center gap-1"
-                      data-testid="header-treasury-chip"
-                      title="Trading for a treasury"
-                    >
-                      <IconBuildingBank className="size-3" />
-                      {/* Icon only on phones, where the header row has no room to spare. */}
-                      <span className="max-sm:hidden">{'Treasury'}</span>
-                    </span>
-                  )}
                   {modeLabel && (
                     <span
                       className="rounded-sm bg-primary/20 text-primary text-[10px] px-1.5 py-0.5 font-medium"
@@ -273,46 +251,12 @@ const Header: FC = () => {
                     </span>
                   )}
                   <span className="max-xl:hidden flex font-medium  truncate">
-                    {truncateAddress(shownAddress!)}
+                    {truncateAddress(walletId!)}
                   </span>
                   <IconChevronDown className="size-3" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56" align="end">
-                {treasury && (
-                  <>
-                    <DropdownMenuLabel className="text-xs font-normal">
-                      {`Trading for treasury ${truncateAddress(treasury.address)}`}
-                      <br />
-                      {`Signing as ${truncateAddress(walletId!)}`}
-                    </DropdownMenuLabel>
-                    <DropdownMenuItem
-                      onClick={() => setTreasury(null)}
-                      data-testid="header-back-to-wallet"
-                    >
-                      <IconArrowBackUp className="size-4 text-inherit" />
-                      Back to my wallet
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() =>
-                        router.push(treasuryPageHref(treasury.network, treasury.address))
-                      }
-                    >
-                      <IconSettings className="size-4 text-inherit" />
-                      Treasury setup
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
-                )}
-                {!treasury && (
-                  <DropdownMenuItem
-                    onClick={() => router.push(treasuryPageHref(HYPERLIQUID_NETWORK))}
-                    data-testid="header-trade-for-treasury"
-                  >
-                    <IconBuildingBank className="size-4 text-inherit" />
-                    Trade for a treasury
-                  </DropdownMenuItem>
-                )}
                 <DropdownMenuItem onClick={handleCopy}>
                   <IconCopy className="size-4 text-inherit" />
                   Copy Address
@@ -367,7 +311,8 @@ const Header: FC = () => {
         ) : (
           <Button onClick={openConnectWalletModal} size={'sm'} className="flex items-center gap-2">
             <IconWallet className="size-4" />
-            <span className="text-xs">Connect Wallet</span>
+            {/* Icon only on phones; the name stays for screen readers. */}
+            <span className="text-xs max-sm:sr-only">Connect Wallet</span>
           </Button>
         )}
       </div>

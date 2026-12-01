@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import DepositModal from '../DepositWithdraw/DepositModal'
 import { useHyperliquidStore, useIsUnified } from '@/store/HyperliquidStore'
 import ReactiveText from '../reactive-text'
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { computeUnifiedUsdcAccount } from '@/utils/hyperliquid/unifiedAccount'
 import { WalletActionOrTreasuryLink } from '@/components/Treasury/TreasuryLinkOut'
 function OverviewBox({ isRTL }: { isRTL: boolean }) {
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const [isDepositOpen, setIsDepositOpen] = useState(false)
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false)
   const [isSendModalOpen, setIsSendModalOpen] = useState(false)

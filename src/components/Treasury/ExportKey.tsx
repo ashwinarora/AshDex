@@ -15,9 +15,9 @@ const ExportKey = ({ record }: { record: TreasuryAgentRecord }) => {
       className="bg-secondary rounded-md p-4 flex flex-col gap-2"
       data-testid="treasury-export"
     >
-      <h2 className="text-sm font-medium text-white">{'Export this key'}</h2>
+      <h2 className="text-sm font-medium text-white">{'Export this private key'}</h2>
       <p className="text-xs text-amber-200">
-        {'Whoever has this key can trade this treasury until it expires or is removed'}
+        {'Whoever has this key can trade for the treasury until it expires or is removed.'}
       </p>
       {shown ? (
         <div className="flex flex-col gap-2">

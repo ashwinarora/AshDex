@@ -16,6 +16,7 @@ import { useShallow } from 'zustand/react/shallow'
 import dynamic from 'next/dynamic'
 import { BUILDER_ADDRESS } from '@/utils/constants'
 import { treasuryAgentStatus, type TreasuryAgentStatus } from '@/utils/treasury/agentStatus'
+import { listedAgentName } from '@/utils/treasury/handoff'
 import { treasuryPageHref } from '@/utils/treasury/route'
 
 // Treasury orders carry no builder field, so there is no fee to approve.
@@ -93,9 +94,10 @@ export const EstablishConnectionProvider: React.FC<{ children: ReactNode }> = ({
         : { status: 'checking' }
     : null
   const readyValidUntil = treasuryStatus?.status === 'ready' ? treasuryStatus.validUntil : null
+  const readyName = treasuryStatus?.status === 'ready' ? listedAgentName(treasuryStatus.name) : ''
   useEffect(() => {
-    if (readyValidUntil != null) cacheTreasuryAgentValidUntil(readyValidUntil)
-  }, [readyValidUntil, cacheTreasuryAgentValidUntil])
+    if (readyValidUntil != null) cacheTreasuryAgentValidUntil(readyValidUntil, readyName)
+  }, [readyValidUntil, readyName, cacheTreasuryAgentValidUntil])
 
   const { data: walletAgentApproved, refetch: refetchAgentApproval } = useQuery({
     queryKey: ['extraAgents', address, agentWallet],

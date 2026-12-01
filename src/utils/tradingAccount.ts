@@ -11,7 +11,8 @@ export type TreasuryTarget = {
 /**
  * The account whose balances, positions, orders and fills the app shows and
  * trades for. In wallet mode it is the connected wallet. In treasury mode it is
- * the treasury, while the connected wallet still signs user-signed actions.
+ * the treasury, whose own API wallet key signs its orders; user-signed actions
+ * become proposals in hl-tools.
  */
 export type TradingAccount = {
   address: Hex | undefined
@@ -20,9 +21,10 @@ export type TradingAccount = {
 }
 
 /**
- * Treasury mode applies only while a wallet is connected and only to a treasury
- * on this build's network. Otherwise the app falls back to plain wallet mode,
- * so a disconnected browser never shows a treasury's data.
+ * Treasury mode applies to a treasury on this build's network, with or without
+ * a connected wallet: connecting, switching or disconnecting a wallet doesn't
+ * change it. Otherwise the app is in wallet mode, with no account while no
+ * wallet is connected.
  */
 export const resolveTradingAccount = ({
   wallet,
@@ -33,7 +35,6 @@ export const resolveTradingAccount = ({
   treasury: TreasuryTarget | null
   network: HyperliquidNetwork
 }): TradingAccount => {
-  if (!wallet) return { address: undefined, mode: 'wallet' }
   if (treasury && treasury.network === network) {
     return { address: treasury.address, mode: 'treasury', treasury }
   }

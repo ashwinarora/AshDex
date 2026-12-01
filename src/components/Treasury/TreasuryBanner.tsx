@@ -48,7 +48,7 @@ const TreasuryBanner = () => {
           view.tone === 'danger' && 'bg-red/30 text-white'
         )}
       >
-        <span>{view.text}</span>
+        <span title={treasury.address}>{view.text}</span>
         {view.action && (
           <Link
             href={treasuryPageHref(treasury.network, treasury.address)}

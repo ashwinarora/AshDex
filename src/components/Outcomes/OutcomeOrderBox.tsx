@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import { useShallow } from 'zustand/react/shallow'
 import { IconChevronDown, IconLoader2, IconWallet } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
@@ -55,7 +55,7 @@ const numericOnly = (v: string) => /^[0-9]*\.?[0-9]*$/.test(v)
 
 const OutcomeOrderBox = ({ outcome, side, resolved }: Props) => {
   const router = useRouter()
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const { openConnectWalletModal } = useWalletModal()
   const { isAgentApproved, currentFeeApproval, openModal: openAgentModal } = useAgentApproval()
   const { getOrderBuilder, data: feeData } = useUserFee()

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
+  buildApiWalletsDocsUrl,
   buildApproveAgentProposeUrl,
+  buildEnableTradingUrl,
   buildRemoveAgentProposeUrl,
   buildTreasuryPageUrl,
   buildTreasuryProposeUrl,
@@ -21,6 +23,33 @@ describe('normalizeAgentDays', () => {
     expect(normalizeAgentDays(undefined)).toBe(7)
     expect(normalizeAgentDays(14)).toBe(7)
     expect(normalizeAgentDays(181)).toBe(7)
+  })
+})
+
+describe('buildEnableTradingUrl', () => {
+  it("links hl-tools' Enable trading form with public identifiers only", () => {
+    expect(
+      buildEnableTradingUrl({
+        hltoolsUrl: 'https://hltools.tech/',
+        network: 'testnet',
+        treasury: base.treasury
+      })
+    ).toBe(
+      `https://hltools.tech/multisig/propose?network=testnet&treasury=${base.treasury}&kind=trade`
+    )
+  })
+
+  it('is null without a usable hl-tools URL', () => {
+    expect(
+      buildEnableTradingUrl({ hltoolsUrl: '', network: 'testnet', treasury: base.treasury })
+    ).toBeNull()
+    expect(
+      buildEnableTradingUrl({
+        hltoolsUrl: 'not a url',
+        network: 'testnet',
+        treasury: base.treasury
+      })
+    ).toBeNull()
   })
 })
 
@@ -113,5 +142,14 @@ describe('buildRemoveAgentProposeUrl', () => {
       'http://localhost:3000/multisig/propose?network=testnet' +
         '&treasury=0x2222222222222222222222222222222222222222&kind=removeAgent&agent=ashdex%20531e'
     )
+  })
+})
+
+describe('buildApiWalletsDocsUrl', () => {
+  it("links hl-tools' API wallet docs, keeping a base path", () => {
+    expect(buildApiWalletsDocsUrl('https://example.test/hl/')).toBe(
+      'https://example.test/hl/docs/multisig/actions/api-wallets'
+    )
+    expect(buildApiWalletsDocsUrl('')).toBeNull()
   })
 })

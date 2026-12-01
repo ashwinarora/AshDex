@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
 import {
@@ -68,7 +68,7 @@ const integerInput = (raw: string) => {
 
 const Twap = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
   const isSpot = useIsSpot()
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const { openConnectWalletModal } = useWalletModal()
   const { isAgentApproved, currentFeeApproval, openModal: openAgentModal } = useAgentApproval()
   const { allMids, perpsMeta, sdkL1ActionClient, clearingHouseState } = useHyperliquidStore(

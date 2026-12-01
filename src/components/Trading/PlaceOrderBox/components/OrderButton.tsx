@@ -1,6 +1,6 @@
 'use client'
 import { useWalletModal } from '@/context/WalletModalContext'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import { TPSLType } from './TPSL'
 import { useAgentApproval } from '@/context/EstablishConnection'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
@@ -54,7 +54,7 @@ const OrderButton = ({
   isMarket,
   isError
 }: OrderButtonProps) => {
-  const { isConnected: isWalletConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const {
     agentWallet,
     sdkL1ActionClient,
@@ -111,7 +111,7 @@ const OrderButton = ({
     }
   }, [limitPrice, assetAmount, tpsl, isSpot])
 
-  if (!isWalletConnected) {
+  if (!isConnected) {
     return (
       <Button onClick={openConnectWalletModal} className="w-full font-semibold cursor-pointer">
         <IconWallet className="w-4 h-4" /> {'Connect Wallet'}
