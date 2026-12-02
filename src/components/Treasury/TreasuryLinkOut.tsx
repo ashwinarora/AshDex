@@ -5,14 +5,10 @@ import { IconExternalLink } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { useTradingAccount } from '@/hooks/useTradingAccount'
 import { HLTOOLS_APP_URL } from '@/utils/constants'
-import {
-  buildTreasuryPageUrl,
-  buildTreasuryProposeUrl,
-  type TreasuryProposeKind
-} from '@/utils/treasury/proposeLink'
+import { buildTreasuryProposeUrl, type TreasuryProposeKind } from '@/utils/treasury/proposeLink'
 
-/** A user-signed action's hl-tools counterpart; `deposit` goes to the treasury's page. */
-export type TreasuryLinkKind = TreasuryProposeKind | 'deposit'
+/** A user-signed action's hl-tools counterpart. (Deposit has none: see FundTreasury.) */
+export type TreasuryLinkKind = TreasuryProposeKind
 
 /**
  * Treasury mode can't sign user-signed actions (the treasury is a multisig),
@@ -22,14 +18,12 @@ export const useTreasuryLinkOut = () => {
   const { mode, treasury } = useTradingAccount()
   const hrefFor = (kind: TreasuryLinkKind): string | null => {
     if (!treasury) return null
-    const args = {
+    return buildTreasuryProposeUrl({
       hltoolsUrl: HLTOOLS_APP_URL,
       network: treasury.network,
-      treasury: treasury.address
-    }
-    return kind === 'deposit'
-      ? buildTreasuryPageUrl(args)
-      : buildTreasuryProposeUrl({ ...args, kind })
+      treasury: treasury.address,
+      kind
+    })
   }
   return { isTreasury: mode === 'treasury', hrefFor }
 }

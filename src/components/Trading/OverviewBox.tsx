@@ -13,6 +13,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { cn } from '@/lib/utils'
 import { computeUnifiedUsdcAccount } from '@/utils/hyperliquid/unifiedAccount'
 import { WalletActionOrTreasuryLink } from '@/components/Treasury/TreasuryLinkOut'
+import { DepositOrFundTreasury } from '@/components/Treasury/FundTreasury'
 function OverviewBox({ isRTL }: { isRTL: boolean }) {
   const isConnected = useHasTradingAccount()
   const [isDepositOpen, setIsDepositOpen] = useState(false)
@@ -146,11 +147,11 @@ function OverviewBox({ isRTL }: { isRTL: boolean }) {
           </WalletActionOrTreasuryLink>
         )}
       </div>
-      <WalletActionOrTreasuryLink kind={'deposit'} label="Deposit" variant="default">
+      <DepositOrFundTreasury>
         <Button onClick={() => setIsDepositOpen(true)} disabled={!isConnected}>
           {'Deposit'}
         </Button>
-      </WalletActionOrTreasuryLink>
+      </DepositOrFundTreasury>
       <Separator className="w-full" />
       <div className="flex flex-col gap-2 flex-1 h-full">
         <div

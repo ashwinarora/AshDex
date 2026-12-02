@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { privateKeyToAccount } from 'viem/accounts'
-import type { Hex } from 'viem'
+import { getAddress, type Hex } from 'viem'
 import {
   expect,
   expectWalletConnected,
@@ -532,43 +532,53 @@ test.describe('Treasury mode without a wallet', () => {
     return () => errors.filter((e) => /hydrat|#418|#423|#425/i.test(e))
   }
 
-  for (const withWallet of [true, false]) {
-    test(`a returning treasury-mode user ${withWallet ? 'with' : 'without'} a remembered wallet loads without a hydration mismatch`, async ({
+  // What each page shows once it is ready to act, in treasury mode.
+  const treasuryReady = {
+    '/': 'preorder-submit',
+    '/portfolio': 'treasury-fund'
+  } as const
+
+  for (const path of ['/', '/portfolio'] as const) {
+    for (const withWallet of [true, false]) {
+      test(`${path}: a returning treasury-mode user ${withWallet ? 'with' : 'without'} a remembered wallet loads without a hydration mismatch`, async ({
+        page
+      }) => {
+        const validUntil = Date.now() + 7 * DAY
+        if (withWallet) await installConnectedWallet(page)
+        await installTreasury(page, () => [{ address: AGENT, name: NAME, validUntil }])
+        await seedSlot(page, record(KEY, validUntil, 'hltools'))
+        await seedTreasuryMode(page)
+        const hydrationErrors = collectHydrationErrors(page)
+        // The last visit: wagmi stores the connection.
+        await page.goto(path)
+        await expect(page.getByTestId('treasury-banner')).toContainText('Trading for 0x1464...233e')
+        if (withWallet) await expectWalletConnected(page)
+
+        await slowCpu(page)
+        await page.reload()
+        await expect(page.getByTestId(treasuryReady[path]).locator('visible=true')).toBeVisible()
+        await expect(page.getByTestId('account-pill')).toHaveAttribute('data-mode', 'treasury')
+        expect(hydrationErrors()).toEqual([])
+      })
+    }
+
+    test(`${path}: a returning wallet user loads without a hydration mismatch`, async ({
       page
     }) => {
-      const validUntil = Date.now() + 7 * DAY
-      if (withWallet) await installConnectedWallet(page)
-      await installTreasury(page, () => [{ address: AGENT, name: NAME, validUntil }])
-      await seedSlot(page, record(KEY, validUntil, 'hltools'))
-      await seedTreasuryMode(page)
+      await installConnectedWallet(page)
       const hydrationErrors = collectHydrationErrors(page)
-      // The last visit: wagmi stores the connection.
-      await page.goto('/')
-      await expect(page.getByTestId('treasury-banner')).toContainText('Trading for 0x1464...233e')
-      if (withWallet) await expectWalletConnected(page)
+      await page.goto(path)
+      await expectWalletConnected(page)
 
+      // wagmi restores the last connection from storage before it reconnects,
+      // so the first client render must not treat that address as connected.
       await slowCpu(page)
       await page.reload()
-      await expect(page.getByTestId('preorder-submit')).toBeVisible()
-      await expect(page.getByTestId('account-pill')).toHaveAttribute('data-mode', 'treasury')
+      await expectWalletConnected(page)
+      await expect(page.getByTestId('account-pill')).toHaveAttribute('data-mode', 'wallet')
       expect(hydrationErrors()).toEqual([])
     })
   }
-
-  test('a returning wallet user loads without a hydration mismatch', async ({ page }) => {
-    await installConnectedWallet(page)
-    const hydrationErrors = collectHydrationErrors(page)
-    await page.goto('/')
-    await expectWalletConnected(page)
-
-    // wagmi restores the last connection from storage before it reconnects,
-    // so the first client render must not treat that address as connected.
-    await slowCpu(page)
-    await page.reload()
-    await expectWalletConnected(page)
-    await expect(page.getByTestId('account-pill')).toHaveAttribute('data-mode', 'wallet')
-    expect(hydrationErrors()).toEqual([])
-  })
 
   test('with no treasury keys the pill is a quiet way in', async ({ page }) => {
     await page.goto('/')
@@ -582,20 +592,118 @@ test.describe('Treasury mode without a wallet', () => {
     await expect(page.getByTestId('treasury-pick')).toBeVisible()
   })
 
-  test('at phone width the pill is icon only and the header fits', async ({ page }) => {
+  test('Fund this treasury replaces Deposit with a dialog on sending USDC', async ({
+    page,
+    context
+  }) => {
+    const validUntil = Date.now() + 7 * DAY
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await installTreasury(page, () => [{ address: AGENT, name: NAME, validUntil }])
+    await seedSlot(page, record(KEY, validUntil, 'hltools'))
+    await seedTreasuryMode(page)
+    const address = getAddress(STUB_TREASURY.address)
+    const dialog = page.getByRole('dialog', { name: 'Fund this treasury' })
+
+    for (const path of ['/', '/portfolio']) {
+      await page.goto(path)
+      await expect(page.getByTestId('treasury-banner')).toContainText('Trading for 0x1464...233e')
+      const fund = page.getByTestId('treasury-fund').locator('visible=true')
+      await expect(fund).toHaveText('Fund this treasury')
+      await expect(page.getByText('Deposit in hl-tools')).toHaveCount(0)
+      await expect(page.locator('a[href*="/multisig/t/"]')).toHaveCount(0)
+
+      await fund.click()
+      await expect(dialog.getByTestId('treasury-fund-address')).toHaveText(address)
+      await expect(dialog).toContainText(
+        'Send USDC to this address on Hyperliquid, from any Hyperliquid account.'
+      )
+      await expect(dialog).toContainText('Sending to it on Arbitrum does not reach Hyperliquid.')
+      await dialog.getByTestId('treasury-fund-copy').click()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(address)
+
+      // Escape, a click on the dimmed overlay and the close button each close it.
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await fund.click()
+      await expect(dialog).toBeVisible()
+      await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 5, y: 5 } })
+      await expect(dialog).toHaveCount(0)
+      await fund.click()
+      await dialog.getByRole('button', { name: 'Close' }).click()
+      await expect(dialog).toHaveCount(0)
+    }
+    // Withdraw (still on /portfolio) keeps its hl-tools proposal link.
+    await expect(page.getByTestId('treasury-link-withdraw3').locator('visible=true')).toHaveText(
+      'Withdraw in hl-tools'
+    )
+  })
+
+  test('the footer links its author', async ({ page }) => {
+    await page.goto('/')
+    const author = page.getByRole('link', { name: 'Ashwin Arora' })
+    await expect(author).toHaveAttribute('href', 'https://ashwinarora.com')
+    await expect(author).toHaveAttribute('target', '_blank')
+    await expect(author).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  test('at phone width the pill is icon only and nothing widens the page', async ({ page }) => {
     const validUntil = Date.now() + 7 * DAY
     await installTreasury(page, () => [{ address: AGENT, name: NAME, validUntil }])
     await seedSlot(page, record(KEY, validUntil, 'hltools'))
     await seedTreasuryMode(page)
+    // Real-looking BTC candles, so the chart's OHLC readout renders at its widest.
+    const hour = 60 * 60 * 1000
+    const t = Math.floor(Date.now() / hour) * hour
+    await page.route(/api\.hyperliquid(-testnet)?\.xyz\/info/, async (route) => {
+      const body = route.request().postDataJSON() as { type?: string } | null
+      if (body?.type !== 'candleSnapshot') return route.fallback()
+      const candle = (start: number, o: string, h: string, l: string, c: string) => ({
+        t: start,
+        T: start + hour - 1,
+        s: 'BTC',
+        i: '1h',
+        o,
+        c,
+        h,
+        l,
+        v: '12.5',
+        n: 321
+      })
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          candle(t - hour, '78100.0', '79900.0', '77950.0', '79487.0'),
+          candle(t, '79487.0', '81234.0', '78001.0', '80721.0')
+        ])
+      })
+    })
     await page.setViewportSize({ width: 375, height: 812 })
-    await page.goto('/')
+    const overflow = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 
+    await page.goto('/')
     const pill = page.getByTestId('account-pill')
     await expect(pill).toHaveAttribute('data-mode', 'treasury')
     await expect(pill.getByText('Treasury 0x1464...233e')).toBeHidden()
     await expect(pill).toHaveAccessibleName(`Trading for treasury ${STUB_TREASURY.address}`)
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
-      .toBeLessThanOrEqual(0)
+    await expect(page.getByTestId('ohlc-readout')).toContainText('+1,234.00 (+1.55%)')
+    expect(await overflow()).toBeLessThanOrEqual(0)
+
+    await page.goto(SETUP_URL)
+    await expect(page.getByTestId('treasury-state-ready')).toBeVisible()
+    expect(await overflow()).toBeLessThanOrEqual(0)
+
+    // The Fund this treasury dialog fits a phone too.
+    await page.goto('/portfolio')
+    await page.getByTestId('treasury-fund').locator('visible=true').click()
+    const dialog = page.getByRole('dialog', { name: 'Fund this treasury' })
+    await expect(dialog.getByTestId('treasury-fund-address')).toBeVisible()
+    const box = (await dialog.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(375)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(812)
+    expect(await overflow()).toBeLessThanOrEqual(0)
   })
 })

@@ -12,6 +12,7 @@ import AccountTypeModal from './AccountTypeModal'
 import { cn } from '@/lib/utils'
 import { useIsUnified } from '@/store/HyperliquidStore'
 import { WalletActionOrTreasuryLink } from '@/components/Treasury/TreasuryLinkOut'
+import { DepositOrFundTreasury } from '@/components/Treasury/FundTreasury'
 const PortfolioHeader = () => {
   const isRTL = false
   const { isMobile } = useScreenSize()
@@ -119,12 +120,7 @@ const PortfolioHeader = () => {
                 {'Withdraw'}
               </Button>
             </WalletActionOrTreasuryLink>
-            <WalletActionOrTreasuryLink
-              kind={'deposit'}
-              label="Deposit"
-              className={cn('flex-1 w-full', isRTL && 'flex-row-reverse')}
-              variant="default"
-            >
+            <DepositOrFundTreasury className={cn('flex-1 w-full', isRTL && 'flex-row-reverse')}>
               <Button
                 className={cn('flex-1 w-full', isRTL && 'flex-row-reverse')}
                 onClick={() => setIsModalOpen({ ...isModalOpen, deposit: true })}
@@ -132,7 +128,7 @@ const PortfolioHeader = () => {
                 <IconCash className="size-4" />
                 {'Deposit'}
               </Button>
-            </WalletActionOrTreasuryLink>
+            </DepositOrFundTreasury>
           </div>
         </div>
         {isModalOpen.deposit && (
@@ -186,12 +182,7 @@ const PortfolioHeader = () => {
       >
         <h1 className="text-3xl shrink-0 font-semibold text-white">{'Portfolio'}</h1>
         <div className={cn('flex flex-1 w-full gap-2 justify-end', isRTL && 'flex-row-reverse')}>
-          <WalletActionOrTreasuryLink
-            kind={'deposit'}
-            label="Deposit"
-            className="w-fit"
-            variant="default"
-          >
+          <DepositOrFundTreasury className="w-fit">
             <Button
               className="w-fit"
               onClick={() => setIsModalOpen({ ...isModalOpen, deposit: true })}
@@ -199,7 +190,7 @@ const PortfolioHeader = () => {
               <IconCash className="size-4" />
               {'Deposit'}
             </Button>
-          </WalletActionOrTreasuryLink>
+          </DepositOrFundTreasury>
           <WalletActionOrTreasuryLink
             kind={'withdraw3'}
             label="Withdraw"

@@ -115,17 +115,6 @@ export const buildTreasuryProposeUrl = ({
     ['kind', kind]
   ])
 
-/** The treasury's page in hl-tools (`<hltools>/multisig/t/<network>/<treasury>`), used for deposits. */
-export const buildTreasuryPageUrl = ({
-  hltoolsUrl,
-  network,
-  treasury
-}: {
-  hltoolsUrl: string
-  network: HyperliquidNetwork
-  treasury: Hex
-}): string | null => hltoolsLink(hltoolsUrl, `/multisig/t/${network}/${treasury}`, [])
-
 /** hl-tools' guide to API wallets and trading for a treasury, or `null` without a usable base. */
 export const buildApiWalletsDocsUrl = (hltoolsUrl: string): string | null =>
   hltoolsLink(hltoolsUrl, '/docs/multisig/actions/api-wallets', [])

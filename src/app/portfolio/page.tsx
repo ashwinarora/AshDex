@@ -4,11 +4,13 @@ import WalletNotConnected from '@/components/ConnectWalletModal/DisconnectedWall
 import PortfolioHeader from '@/components/Portfolio/PortfolioHeader'
 import PortfolioStats from '@/components/Portfolio/PortfolioStats'
 import UserData from '@/components/UserData/UserData'
-import { useTradingAccount } from '@/hooks/useTradingAccount'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 
 const PortfolioPage = () => {
-  const { address } = useTradingAccount()
-  if (!address) {
+  // Not `useTradingAccount().address`: that is the remembered wallet while
+  // wagmi reconnects, which the server can't know (a hydration mismatch).
+  const hasAccount = useHasTradingAccount()
+  if (!hasAccount) {
     return (
       <div className="w-full h-dvh text-white/70 overflow-hidden flex flex-col items-center">
         <WalletNotConnected />

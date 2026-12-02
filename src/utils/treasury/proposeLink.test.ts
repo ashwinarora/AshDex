@@ -4,7 +4,6 @@ import {
   buildApproveAgentProposeUrl,
   buildEnableTradingUrl,
   buildRemoveAgentProposeUrl,
-  buildTreasuryPageUrl,
   buildTreasuryProposeUrl,
   normalizeAgentDays,
   treasurySendKind
@@ -104,18 +103,6 @@ describe('buildTreasuryProposeUrl', () => {
         kind: 'sendUsdc'
       })
     ).toBeNull()
-  })
-})
-
-describe('buildTreasuryPageUrl', () => {
-  it("links to the treasury's hl-tools page", () => {
-    expect(
-      buildTreasuryPageUrl({
-        hltoolsUrl: 'https://hltools.tech/',
-        network: 'mainnet',
-        treasury: base.treasury
-      })
-    ).toBe('https://hltools.tech/multisig/t/mainnet/0x2222222222222222222222222222222222222222')
   })
 })
 
