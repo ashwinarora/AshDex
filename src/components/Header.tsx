@@ -9,6 +9,8 @@ import { toast } from 'sonner'
 import BridgeButton from './Bridge/BridgeButton'
 import NetworkSwitchButton from './NetworkSwitchButton'
 import FaucetButton from './Faucet/FaucetButton'
+import { useTreasuryLinkOut } from './Treasury/TreasuryLinkOut'
+import AccountPill from './Treasury/AccountPill'
 import ashdexLogo from '@/assets/images/logo.svg'
 import { NavigationMenu, NavigationMenuItem, NavigationMenuLink } from './ui/navigation-menu'
 import {
@@ -48,6 +50,8 @@ const Header: FC = () => {
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false)
   const [isBridgeModalOpen, setIsBridgeModalOpen] = useState(false)
   const { openConnectWalletModal } = useWalletModal()
+  const { isTreasury, hrefFor } = useTreasuryLinkOut()
+  const treasuryWithdrawHref = hrefFor('withdraw3')
   const { isMobile } = useScreenSize()
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
@@ -222,6 +226,7 @@ const Header: FC = () => {
         <NetworkSwitchButton />
         <FaucetButton />
         {!isMobile && <BridgeButton />}
+        <AccountPill />
         {isWalletConnected ? (
           <div className="flex items-center gap-2">
             <DropdownMenu>
@@ -251,7 +256,7 @@ const Header: FC = () => {
                   <IconChevronDown className="size-3" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-48" align="end">
+              <DropdownMenuContent className="w-56" align="end">
                 <DropdownMenuItem onClick={handleCopy}>
                   <IconCopy className="size-4 text-inherit" />
                   Copy Address
@@ -262,10 +267,27 @@ const Header: FC = () => {
                   Switch Wallet
                 </DropdownMenuItem>
 
-                <DropdownMenuItem onClick={() => setIsWithdrawOpen(true)}>
-                  <IconStackPop className="size-4 text-inherit" />
-                  Withdraw
-                </DropdownMenuItem>
+                {!isTreasury ? (
+                  <DropdownMenuItem onClick={() => setIsWithdrawOpen(true)}>
+                    <IconStackPop className="size-4 text-inherit" />
+                    Withdraw
+                  </DropdownMenuItem>
+                ) : (
+                  treasuryWithdrawHref && (
+                    <DropdownMenuItem asChild>
+                      <a
+                        href={treasuryWithdrawHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Propose in hl-tools"
+                        data-testid="treasury-link-withdraw3"
+                      >
+                        <IconStackPop className="size-4 text-inherit" />
+                        Withdraw in hl-tools
+                      </a>
+                    </DropdownMenuItem>
+                  )
+                )}
 
                 {isMobile && (
                   <DropdownMenuItem onClick={() => setIsBridgeModalOpen(true)}>
@@ -289,7 +311,8 @@ const Header: FC = () => {
         ) : (
           <Button onClick={openConnectWalletModal} size={'sm'} className="flex items-center gap-2">
             <IconWallet className="size-4" />
-            <span className="text-xs">Connect Wallet</span>
+            {/* Icon only on phones; the name stays for screen readers. */}
+            <span className="text-xs max-sm:sr-only">Connect Wallet</span>
           </Button>
         )}
       </div>

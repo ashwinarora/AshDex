@@ -9,7 +9,7 @@ import {
   SortingState
 } from '@tanstack/react-table'
 import WalletNotConnected from '@/components/ConnectWalletModal/DisconnectedWalletState'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import dynamic from 'next/dynamic'
 import { useAgentApproval } from '@/context/EstablishConnection'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
@@ -55,7 +55,7 @@ interface IPositionsProps {
 }
 
 const Positions = ({ isRTL }: IPositionsProps) => {
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const router = useRouter()
   const { clearingHouseState, allMids, agentWallet } = useHyperliquidStore(
     useShallow((state) => ({

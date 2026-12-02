@@ -30,8 +30,10 @@ const OhlcReadout = () => {
   const decimals = decimalsFor(bar.open)
 
   return (
+    // Wraps by figure (never inside one) so a phone gets two lines, not a
+    // wider page.
     <div
-      className="flex items-center gap-3 text-xs font-mono text-white/80 whitespace-nowrap"
+      className="flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0 text-xs font-mono text-white/80 [&>span]:whitespace-nowrap"
       data-testid="ohlc-readout"
     >
       <span>

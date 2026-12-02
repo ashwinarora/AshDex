@@ -151,7 +151,15 @@ const FooterContent: FC = () => {
         </HoverCard>
 
         <div className="flex items-center justify-center text-xs text-white/70">
-          Built with <span className="text-red mx-1">♥</span> by Ashwin Arora
+          Built with <span className="text-red mx-1">♥</span> by
+          <a
+            href="https://ashwinarora.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-1 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white hover:decoration-white"
+          >
+            Ashwin Arora
+          </a>
         </div>
       </div>
     </footer>

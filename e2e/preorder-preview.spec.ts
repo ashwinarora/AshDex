@@ -1,4 +1,11 @@
-import { expect, test } from './fixtures/withStubs'
+import type { Page } from '@playwright/test'
+import {
+  expect,
+  expectWalletConnected,
+  installAgentApproval,
+  installConnectedWallet,
+  test
+} from './fixtures/withStubs'
 
 /**
  * Group A — pre-order preview math.
@@ -99,5 +106,91 @@ test.describe('Pre-order preview (perps) — Group A', () => {
     const midType = await slippage.inputValue()
     expect(Number(midType)).toBeLessThanOrEqual(100)
     expect(Number(midType)).toBeGreaterThanOrEqual(0.1)
+  })
+})
+
+// A BTC long bought above the stub's mid (79487), so it is down: its
+// positionValue (at mark) is below size × entry.
+const installLongBtc = (page: Page, szi: string, entryPx: string) =>
+  page.route(/api\.hyperliquid(-testnet)?\.xyz\/info/, async (route) => {
+    const body = route.request().postDataJSON() as { type?: string } | null
+    if (body?.type !== 'clearinghouseState') return route.fallback()
+    const positionValue = (Number(szi) * 79487).toString()
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        marginSummary: {
+          accountValue: '61.70',
+          totalNtlPos: positionValue,
+          totalRawUsd: '61.70',
+          totalMarginUsed: '0.7'
+        },
+        crossMarginSummary: {
+          accountValue: '61.70',
+          totalNtlPos: positionValue,
+          totalRawUsd: '61.70',
+          totalMarginUsed: '0.7'
+        },
+        crossMaintenanceMarginUsed: '0.3',
+        withdrawable: '50.0',
+        assetPositions: [
+          {
+            type: 'oneWay',
+            position: {
+              coin: 'BTC',
+              szi,
+              leverage: { type: 'cross', value: 20 },
+              entryPx,
+              positionValue,
+              unrealizedPnl: '-1.0',
+              returnOnEquity: '-0.1',
+              liquidationPx: null,
+              marginUsed: '0.7',
+              maxLeverage: 40,
+              cumFunding: { allTime: '0.0', sinceOpen: '0.0', sinceChange: '0.0' }
+            }
+          }
+        ],
+        time: 1788941444138
+      })
+    })
+  })
+
+test.describe('Reduce only (perps)', () => {
+  test('a reduce-only market Short can close the whole long', async ({ page }) => {
+    await installConnectedWallet(page)
+    await installAgentApproval(page)
+    await installLongBtc(page, '0.00017', '90000')
+    await page.goto('/BTC')
+    await expectWalletConnected(page)
+    await expect(page.getByTestId('order-book-rows')).toBeVisible({ timeout: 15_000 })
+
+    await page.getByRole('radio', { name: 'Market' }).click()
+    await page.getByRole('radio', { name: 'Short' }).click()
+    await page.getByRole('button', { name: 'Reduce Only' }).click()
+    await page.getByLabel('Order size in BTC').fill('0.00017')
+
+    const submit = page.getByTestId('preorder-submit')
+    await expect(submit).toHaveText('Short')
+    await expect(submit).toBeEnabled()
+  })
+
+  test('a reduce-only limit Short at mid can close the whole long', async ({ page }) => {
+    await installConnectedWallet(page)
+    await installAgentApproval(page)
+    await installLongBtc(page, '0.00017', '90000')
+    await page.goto('/BTC')
+    await expectWalletConnected(page)
+    await expect(page.getByTestId('order-book-rows')).toBeVisible({ timeout: 15_000 })
+
+    await page.getByRole('radio', { name: 'Limit' }).click()
+    await page.getByRole('radio', { name: 'Short' }).click()
+    await page.getByRole('button', { name: 'Reduce Only' }).click()
+    await page.getByLabel('Order size in BTC').fill('0.00017')
+
+    const submit = page.getByTestId('preorder-submit')
+    await expect(submit).toHaveText('Short')
+    await expect(submit).toBeEnabled()
   })
 })
