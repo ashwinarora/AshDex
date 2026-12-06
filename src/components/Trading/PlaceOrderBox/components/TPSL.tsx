@@ -48,6 +48,13 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
   // Track which field is currently focused to avoid overwriting during typing
   const focusedField = useRef<'tpValue' | 'tpPct' | 'slValue' | 'slPct' | null>(null)
 
+  // Typing a TP or SL price turns TP/SL on (and clearing both turns it off), so
+  // prices entered in this panel are never silently left off the order.
+  const commit = (patch: Partial<Pick<TPSLType, 'takeProfit' | 'stopLoss'>>) => {
+    const next = { ...tpsl, ...patch }
+    setTpsl({ ...next, isTpsl: next.takeProfit > 0 || next.stopLoss > 0 })
+  }
+
   const setIsTpsl = (isTpsl: boolean) => {
     if (!isTpsl) {
       // Clear all local state when disabling
@@ -167,7 +174,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
     const n = parseNumber(tpValueStr)
     if (n === null) {
       if (tpValueStr === '') {
-        setTpsl({ ...tpsl, takeProfit: 0 })
+        commit({ takeProfit: 0 })
         setTpValueError(false)
       }
       return
@@ -177,7 +184,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
       return
     }
     setTpValueError(false)
-    setTpsl({ ...tpsl, takeProfit: n })
+    commit({ takeProfit: n })
   }
 
   const handleTpPctChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -191,7 +198,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
     const pct = parseNumber(tpPctStr)
     if (pct === null) {
       if (tpPctStr === '') {
-        setTpsl({ ...tpsl, takeProfit: 0 })
+        commit({ takeProfit: 0 })
         setTpPctError(false)
       }
       return
@@ -206,7 +213,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
       return
     }
     setTpPctError(false)
-    setTpsl({ ...tpsl, takeProfit: tpValue })
+    commit({ takeProfit: tpValue })
   }
 
   const handleSlValueChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -220,7 +227,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
     const n = parseNumber(slValueStr)
     if (n === null) {
       if (slValueStr === '') {
-        setTpsl({ ...tpsl, stopLoss: 0 })
+        commit({ stopLoss: 0 })
         setSlValueError(false)
       }
       return
@@ -230,7 +237,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
       return
     }
     setSlValueError(false)
-    setTpsl({ ...tpsl, stopLoss: n })
+    commit({ stopLoss: n })
   }
 
   const handleSlPctChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -244,7 +251,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
     const pct = parseNumber(slPctStr)
     if (pct === null) {
       if (slPctStr === '') {
-        setTpsl({ ...tpsl, stopLoss: 0 })
+        commit({ stopLoss: 0 })
         setSlPctError(false)
       }
       return
@@ -259,7 +266,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
       return
     }
     setSlPctError(false)
-    setTpsl({ ...tpsl, stopLoss: slValue })
+    commit({ stopLoss: slValue })
   }
 
   return (

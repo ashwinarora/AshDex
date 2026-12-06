@@ -39,4 +39,4 @@ export function orderProblem({
 
 /** Exchange messages end with internal ids ("… $10. asset=3"); drop them for people. */
 export const cleanExchangeMessage = (message: string) =>
-  message.replace(/\s*\basset=\d+\.?$/i, '').trim()
+  message.replace(/\s*\basset=\d+(?=[,.]?(\s|$))\.?/gi, '').trim()

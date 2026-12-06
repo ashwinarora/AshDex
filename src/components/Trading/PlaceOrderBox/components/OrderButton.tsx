@@ -257,6 +257,14 @@ const OrderButton = ({
     positionSize: isSpot ? 0 : positionSize,
     overMax
   })
+  // Blocked states the form can't show elsewhere.
+  const formReason =
+    tpsl?.isTpsl && !(Number(tpsl.takeProfit) > 0) && !(Number(tpsl.stopLoss) > 0)
+      ? 'Enter a take-profit or stop-loss price, or clear TP/SL'
+      : stopOrder && !(Number(stopOrder.triggerPx) > 0) && Number(assetAmount) > 0
+        ? 'Enter a trigger price'
+        : null
+  const reason = problem ?? formReason
   const isDisabled = isInvalid || isError || isPending || !!problem
   const priceText = stopOrder
     ? `${stopOrder.isMarket ? 'Market' : limitPrice} when mark ${stopOrder.tpsl === 'tp' ? 'takes profit' : 'stops'} at ${stopOrder.triggerPx}`
@@ -298,9 +306,9 @@ const OrderButton = ({
         {isPending && <IconLoader2 className="size-4 animate-spin" />}
         {label ?? (isSpot ? (isBuy ? 'Buy' : 'Sell') : isBuy ? 'Long' : 'Short')}
       </Button>
-      {problem && (
+      {reason && (
         <p className="w-full text-center text-xs text-red" data-testid="order-problem">
-          {problem}
+          {reason}
         </p>
       )}
     </>

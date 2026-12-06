@@ -38,6 +38,12 @@ describe('cleanExchangeMessage', () => {
     expect(cleanExchangeMessage('Insufficient margin to place order. asset=110001')).toBe(
       'Insufficient margin to place order.'
     )
+    // Batched errors repeat it mid-message (live: cancel all).
+    expect(
+      cleanExchangeMessage(
+        'cancel 1: Order was never placed. asset=4, cancel 2: Order was never placed. asset=4'
+      )
+    ).toBe('cancel 1: Order was never placed., cancel 2: Order was never placed.')
     expect(cleanExchangeMessage('Post only order would have immediately matched')).toBe(
       'Post only order would have immediately matched'
     )

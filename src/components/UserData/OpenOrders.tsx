@@ -49,6 +49,7 @@ import EditableOrderCell from './component/EditableOrderCell'
 import { modifyOpenOrder } from './component/modifyOpenOrder'
 import { chaseEngine } from '@/lib/chaseEngine'
 import PerpCoinLabel from '@/components/Trading/PerpCoinLabel'
+import { cancelTargets, summarizeCancel } from '@/utils/orders/cancel'
 import { isEditableOrderType } from '@/utils/orders/modify'
 import {
   formatOpenOrderPrice,
@@ -161,25 +162,34 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
       const toastId = toast.loading('Cancelling all orders...')
       try {
         if (!sdkL1ActionClient) return
-        const allOrders = openOrders.filter(
-          (order) => isPortfolio || getMarketKind(order.coin, spotKeyToName) === marketKind
+        const allOrders = cancelTargets(
+          openOrders.filter(
+            (order) => isPortfolio || getMarketKind(order.coin, spotKeyToName) === marketKind
+          )
         )
-
-        await sdkL1ActionClient.cancel({
-          cancels: allOrders
-            .map((order) => {
-              const assetIndex = orderMarket(order.coin)?.assetId ?? null
-              if (assetIndex === null) return
-              return {
-                a: assetIndex,
-                o: order.oid
-              }
-            })
-            .filter((order) => !!order)
-        })
-        toast.success('All orders cancelled', {
-          id: toastId
-        })
+        const cancels = allOrders
+          .map((order) => {
+            const assetIndex = orderMarket(order.coin)?.assetId ?? null
+            return assetIndex === null ? null : { a: assetIndex, o: order.oid }
+          })
+          .filter((c): c is { a: number; o: number } => c !== null)
+        let resultOrError: unknown
+        try {
+          resultOrError = await sdkL1ActionClient.cancel({ cancels })
+        } catch (error) {
+          resultOrError = error
+        }
+        // Orders that filled or were already cancelled meanwhile count as done.
+        const { done, failures } = summarizeCancel(resultOrError, cancels.length)
+        if (failures.length === 0 && done > 0) {
+          toast.success(done === 1 ? 'Order cancelled' : `${done} orders cancelled`, {
+            id: toastId
+          })
+        } else if (failures.length > 0) {
+          toast.error(`Could not cancel ${failures.length}: ${failures[0]}`, { id: toastId })
+        } else {
+          toastSdkError(resultOrError, 'Error cancelling all orders', { id: toastId })
+        }
       } catch (error: unknown) {
         toastSdkError(error, 'Error cancelling all orders', { id: toastId })
       }
