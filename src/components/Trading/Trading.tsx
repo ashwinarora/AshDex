@@ -14,7 +14,7 @@ import SpotSelector from './Selector/SpotSelector'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
 import FooterCompact from '../FooterCompact'
-import { Drawer, DrawerContent } from '../ui/drawer'
+import { Drawer, DrawerContent, DrawerTitle } from '../ui/drawer'
 import { IconTransform, IconUserBitcoin } from '@tabler/icons-react'
 import { Separator } from '../ui/separator'
 import clsx from 'clsx'
@@ -187,7 +187,11 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
               }
             }}
           >
-            <DrawerContent className="w-full h-full bg-secondary">
+            <DrawerContent className="w-full h-full bg-secondary" aria-describedby={undefined}>
+              {/* Screen readers need a title for the drawer (Radix warns without one). */}
+              <DrawerTitle className="sr-only">
+                {mobileState.secondToggle === 'overview' ? 'Account overview' : 'Place an order'}
+              </DrawerTitle>
               {mobileState.secondToggle === 'trade' && (
                 <PlaceOrder selectedAsset={selectedAsset} isRTL={isRTL} />
               )}
@@ -249,7 +253,8 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
               }
             }}
           >
-            <DrawerContent className="w-full h-full bg-secondary">
+            <DrawerContent className="w-full h-full bg-secondary" aria-describedby={undefined}>
+              <DrawerTitle className="sr-only">{'Place an order'}</DrawerTitle>
               {mobileState.secondToggle === 'trade' && (
                 <div className="flex items-start justify-center w-full h-full">
                   <div className="h-full flex-1 flex-col basis-sm">
