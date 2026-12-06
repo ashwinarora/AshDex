@@ -139,6 +139,9 @@ const SendModal: React.FC<SendModalProps> = ({
             token
           })
         }
+        // Close like the perps path does; the dialog stayed open with the
+        // sent amount still filled in, inviting a double send.
+        onClose()
         toast.success('Send successful', {
           id: toastId
         })
@@ -254,6 +257,11 @@ const SendModal: React.FC<SendModalProps> = ({
                 max={maxAmount}
                 data-testid="send-amount"
               />
+              {amountValidity.reason === 'over_max' && (
+                <p className="text-xs text-red" data-testid="send-amount-error">
+                  {'More than your available balance.'}
+                </p>
+              )}
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger disabled={isPerp} asChild>
