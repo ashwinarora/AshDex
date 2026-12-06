@@ -76,5 +76,6 @@ describe('validateScaleOrders', () => {
   })
   it('notices legs that rounded away', () => {
     expect(validateScaleOrders([leg], 3)).toMatch(/round to zero/)
+    expect(validateScaleOrders([], 10)).toMatch(/rounds to zero/)
   })
 })

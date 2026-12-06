@@ -162,7 +162,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
               aria-label="Start price"
               type="text"
               placeholder="0"
-              value={startPrice}
+              value={startPrice ?? ''}
               onChange={(e) => setStartPrice(e.target.value)}
               className={cn('w-full text-end text-white placeholder:text-white')}
             />
@@ -196,7 +196,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
               aria-label="End price"
               type="text"
               placeholder="0"
-              value={endPrice}
+              value={endPrice ?? ''}
               onChange={(e) => {
                 if (e.target.value === '' || e.target.value === '.') {
                   setEndPrice(e.target.value)
@@ -237,7 +237,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
               aria-label="Total size"
               type="text"
               placeholder="0"
-              value={totalSize}
+              value={totalSize ?? ''}
               onChange={(e) =>
                 handleTotalSizeChange(e.target.value ? parseFloat(e.target.value) : undefined)
               }

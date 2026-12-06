@@ -82,7 +82,13 @@ export function validateScaleOrders(
   orders: ScaleWireOrder[],
   requestedCount: number
 ): string | null {
-  if (orders.length === 0) return 'Enter a size and price range'
+  // No legs at all from a filled-in form means every leg rounded to zero size
+  // (live: $25 over 10 PURR orders = 0.6 PURR each, below PURR's whole-unit lot).
+  if (orders.length === 0) {
+    return requestedCount > 0
+      ? 'Every order rounds to zero size; use fewer orders or a larger size'
+      : 'Enter a size and price range'
+  }
   if (orders.length < requestedCount)
     return 'Some legs round to zero size; use fewer orders or a larger size'
   if (orders.some((o) => !o.r && Number(o.p) * Number(o.s) < 10)) {

@@ -206,7 +206,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
             aria-label="Start price"
             type="text"
             placeholder="0"
-            value={startPrice}
+            value={startPrice ?? ''}
             onChange={(e) => setStartPrice(e.target.value ? parseFloat(e.target.value) : undefined)}
             className={cn(
               'w-full text-end text-white placeholder:text-white',
@@ -243,7 +243,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
             aria-label="End price"
             type="text"
             placeholder="0"
-            value={endPrice}
+            value={endPrice ?? ''}
             onChange={(e) => setEndPrice(e.target.value ? parseFloat(e.target.value) : undefined)}
             className={cn(
               'w-full text-end text-white placeholder:text-white',
