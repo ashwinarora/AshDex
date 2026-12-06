@@ -174,6 +174,7 @@ const SetPrice = ({
     <div className={cn('flex w-full gap-2 items-center', isRTL && 'flex-row-reverse')}>
       <Input
         type="text"
+        aria-label="Limit price"
         placeholder="0"
         value={limitPrice}
         onChange={handleLimitPriceChange}

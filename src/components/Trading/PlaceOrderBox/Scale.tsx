@@ -203,6 +203,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
         </label>
         <div className={cn('flex w-full gap-3 items-center', isRTL && 'flex-row-reverse')}>
           <Input
+            aria-label="Start price"
             type="text"
             placeholder="0"
             value={startPrice}
@@ -239,6 +240,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
         </label>
         <div className={cn('flex w-full gap-3 items-center', isRTL && 'flex-row-reverse')}>
           <Input
+            aria-label="End price"
             type="text"
             placeholder="0"
             value={endPrice}
@@ -269,6 +271,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
         </div>
         <div className={cn('flex w-full gap-3 items-center', isRTL && 'flex-row-reverse')}>
           <Input
+            aria-label="Total size"
             type="text"
             placeholder="0"
             value={totalUsd}
@@ -322,7 +325,9 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
                   'flex-1 p-0 text-end text-white bg-transparent border-none',
                   isRTL && 'text-start'
                 )}
-                value={percent}
+                aria-label="Total size percent of max"
+                // Rounded for display; the raw ratio read 0.6138967336419104.
+                value={Number.isFinite(percent) ? Math.round(percent * 100) / 100 : 0}
                 onChange={(e) => handlePercentChange(parseInt(e.target.value, 10))}
               />
               <IconPercentage className="size-3" />
@@ -395,6 +400,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
                     <IconMinus className="size-3" />
                   </Button>
                   <Input
+                    aria-label="Order count"
                     type="text"
                     value={totalOrders}
                     onChange={handleChange}
@@ -435,6 +441,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
                   {'Size Skew'}
                 </label>
                 <Input
+                  aria-label="Size skew"
                   type="text"
                   value={sizeSkew}
                   onChange={(e) => setSizeSkew(e.target.value ? parseFloat(e.target.value) : 0)}

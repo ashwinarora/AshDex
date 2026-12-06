@@ -159,6 +159,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           </label>
           <div className="flex w-full gap-3 items-center">
             <Input
+              aria-label="Start price"
               type="text"
               placeholder="0"
               value={startPrice}
@@ -192,6 +193,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           </label>
           <div className="flex w-full gap-3 items-center">
             <Input
+              aria-label="End price"
               type="text"
               placeholder="0"
               value={endPrice}
@@ -232,6 +234,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           </div>
           <div className="flex w-full gap-3 items-center">
             <Input
+              aria-label="Total size"
               type="text"
               placeholder="0"
               value={totalSize}
@@ -315,6 +318,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
                     <IconMinus className="size-3" />
                   </Button>
                   <Input
+                    aria-label="Order count"
                     type="text"
                     value={totalOrders}
                     onChange={handleChange}
@@ -353,6 +357,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
                 </label>
                 <div className="flex items-center gap-3 rounded-lg">
                   <Input
+                    aria-label="Size skew"
                     type="text"
                     value={sizeSkew}
                     onChange={(e) => setSizeSkew(e.target.value ? parseFloat(e.target.value) : 0)}

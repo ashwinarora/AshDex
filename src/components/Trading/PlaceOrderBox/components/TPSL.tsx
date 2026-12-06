@@ -303,6 +303,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
           </div>
           <div className={cn('flex items-center gap-2 w-full', isRTL && 'flex-row-reverse')}>
             <Input
+              aria-label="Take-profit price"
               type="text"
               inputMode="decimal"
               className={cn(
@@ -316,6 +317,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
               placeholder="0.00"
             />
             <Input
+              aria-label="Take-profit percent"
               type="text"
               inputMode="decimal"
               className={cn(
@@ -358,6 +360,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
           </div>
           <div className={cn('flex items-center gap-2 w-full', isRTL && 'flex-row-reverse')}>
             <Input
+              aria-label="Stop-loss price"
               type="text"
               inputMode="decimal"
               className={cn(
@@ -371,6 +374,7 @@ const TPSL = ({ limitPrice, isBuy, tpsl, setTpsl, leverage }: TPSLProps) => {
               placeholder="0.00"
             />
             <Input
+              aria-label="Stop-loss percent"
               type="text"
               inputMode="decimal"
               className={cn(

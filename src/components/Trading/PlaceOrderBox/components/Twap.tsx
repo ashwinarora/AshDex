@@ -577,6 +577,7 @@ const DurationField = ({
     <label className="text-white/50 text-[10px]">{label}</label>
     <Input
       type="text"
+      aria-label={label}
       value={value}
       onChange={onChange}
       placeholder="0"

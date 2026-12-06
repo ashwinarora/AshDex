@@ -155,6 +155,7 @@ const StopLimit = ({
         </label>
         <div className={cn('flex w-full gap-3 items-center', isRTL && 'flex-row-reverse')}>
           <Input
+            aria-label="Limit price"
             type="text"
             placeholder="0"
             value={limitPrice}
