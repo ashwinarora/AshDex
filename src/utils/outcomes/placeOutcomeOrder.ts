@@ -86,10 +86,16 @@ export const placeOutcomeOrder = async ({
     }
     if (filledTotal > 0) {
       const avg = filledNotional / filledTotal
+      // Immediate legs that didn't fully fill were cancelled by the exchange (live:
+      // 25 Yes requested, 20 filled); say so rather than imply the whole size went.
+      const immediateRequested = legs
+        .filter((leg) => leg.tif === 'Ioc')
+        .reduce((sum, leg) => sum + Number(leg.size), 0)
+      const unfilled = immediateRequested - filledTotal
       toast.success(
-        `${isBuy ? 'Bought' : 'Sold'} ${filledTotal} ${sideLabel} at avg ${avg.toFixed(4)}${
-          resting.length > 0 ? ` · ${resting.length} resting` : ''
-        }`,
+        `${isBuy ? 'Bought' : 'Sold'} ${filledTotal}${unfilled > 0 ? ` of ${immediateRequested}` : ''} ${sideLabel} at avg ${avg.toFixed(4)}${
+          unfilled > 0 ? ` · ${unfilled} couldn't fill within your slippage and were cancelled` : ''
+        }${resting.length > 0 ? ` · ${resting.length} resting` : ''}`,
         { id: toastId }
       )
     } else {
