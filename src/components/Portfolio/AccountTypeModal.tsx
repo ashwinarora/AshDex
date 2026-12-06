@@ -59,10 +59,14 @@ const OPTIONS: Option[] = [
 const AccountTypeModal = ({ isOpen, onClose }: AccountTypeModalProps) => {
   const { address } = useConnection()
   const current = useAccountAbstraction()
-  const { sdkUserSignerClient, fetchUserAbstraction } = useHyperliquidStore(
+  const { sdkUserSignerClient, fetchUserAbstraction, busy } = useHyperliquidStore(
     useShallow((state) => ({
       sdkUserSignerClient: state.sdkUserSignerClient,
-      fetchUserAbstraction: state.fetchUserAbstraction
+      fetchUserAbstraction: state.fetchUserAbstraction,
+      busy:
+        (state.clearingHouseState?.assetPositions?.length ?? 0) > 0 ||
+        state.openOrders.length > 0 ||
+        state.twapStates.length > 0
     }))
   )
   const [selected, setSelected] = useState<AccountAbstractionMode>(current ?? 'unifiedAccount')
@@ -74,6 +78,15 @@ const AccountTypeModal = ({ isOpen, onClose }: AccountTypeModalProps) => {
   }, [isOpen, current])
 
   const isDirty = useMemo(() => selected !== current, [selected, current])
+  // Hyperliquid refuses these switches while anything is open ("Cannot disable
+  // unified account with open positions, open orders, or active TWAP orders",
+  // seen live), so say so before asking for a signature.
+  const blockedByOpen =
+    isDirty &&
+    busy &&
+    (current === 'unifiedAccount' ||
+      current === 'portfolioMargin' ||
+      selected === 'portfolioMargin')
 
   const handleConfirm = async () => {
     if (!sdkUserSignerClient || !address) return
@@ -141,13 +154,20 @@ const AccountTypeModal = ({ isOpen, onClose }: AccountTypeModalProps) => {
             </label>
           ))}
         </RadioGroup>
+        {blockedByOpen && (
+          <p className="text-xs text-yellow-500" data-testid="account-type-blocked">
+            {
+              'Close your positions, open orders and TWAPs first: Hyperliquid only changes the account type of an account with nothing open.'
+            }
+          </p>
+        )}
         <div className="flex justify-end gap-2 mt-2">
           <Button variant="outline" onClick={onClose} disabled={isPending}>
             {'Cancel'}
           </Button>
           <Button
             onClick={handleConfirm}
-            disabled={isPending || !sdkUserSignerClient || !address}
+            disabled={isPending || !sdkUserSignerClient || !address || blockedByOpen}
             data-testid="account-type-confirm"
           >
             {isPending ? 'Signing…' : isDirty ? 'Confirm' : 'Close'}
