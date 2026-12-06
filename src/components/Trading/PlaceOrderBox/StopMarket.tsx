@@ -177,6 +177,7 @@ const StopMarket = ({
             triggerPx: Number(stopPrice)
           }}
           isError={isError}
+          overMax={isError}
         />
       </div>
     </div>

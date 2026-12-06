@@ -410,6 +410,7 @@ const LimitOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           isReduceOnly={isSpot ? false : isReduceOnly}
           tpsl={tpsl}
           isError={isError}
+          overMax={isError}
         />
       </div>
     </div>

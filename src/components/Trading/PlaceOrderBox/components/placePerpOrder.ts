@@ -188,7 +188,14 @@ export const placePerpOrder = async ({
     toastId,
     requestedSz: formattedSize,
     assetLabel: assetName,
-    sideLabel: isBuy ? 'Long' : 'Short',
+    // A reduce-only order closes, it doesn't open a long or short.
+    sideLabel: isReduceOnly
+      ? isBuy
+        ? 'Closed short · bought'
+        : 'Closed long · sold'
+      : isBuy
+        ? 'Long'
+        : 'Short',
     limitPrice,
     isImmediate: !stopOrder && (tif === 'FrontendMarket' || tif === 'Ioc'),
     restingText: stopOrder

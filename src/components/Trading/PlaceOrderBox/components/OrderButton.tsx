@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { normalizeDecimalString } from '@/utils/decimalString'
 import { MARKET_TIF, type LimitTif } from '@/utils/orders/price'
 import { useSettingsStore } from '@/store/SettingsStore'
+import { orderProblem } from '@/utils/orders/validate'
 import ConfirmOrderModal from './ConfirmOrderModal'
 
 export type StopOrder = {
@@ -46,6 +47,8 @@ type OrderButtonProps = {
   onSubmit?: () => Promise<void>
   /** Button text override. */
   label?: string
+  /** The size is above the account's max (forms where isError means exactly that). */
+  overMax?: boolean
 }
 
 const OrderButton = ({
@@ -62,7 +65,8 @@ const OrderButton = ({
   isMarket,
   isError,
   onSubmit,
-  label
+  label,
+  overMax = false
 }: OrderButtonProps) => {
   const isConnected = useHasTradingAccount()
   const {
@@ -239,7 +243,21 @@ const OrderButton = ({
     }
   }
 
-  const isDisabled = isInvalid || isError || isPending
+  // Say why the order can't go, instead of a silently disabled button or an exchange rejection.
+  const positionSize = Math.abs(
+    Number(
+      clearingHouseState?.assetPositions?.find((p) => p.position.coin === selectedAsset)?.position
+        .szi ?? 0
+    )
+  )
+  const problem = orderProblem({
+    size: assetAmount,
+    price: limitPrice,
+    isReduceOnly,
+    positionSize: isSpot ? 0 : positionSize,
+    overMax
+  })
+  const isDisabled = isInvalid || isError || isPending || !!problem
   const priceText = stopOrder
     ? `${stopOrder.isMarket ? 'Market' : limitPrice} when mark ${stopOrder.tpsl === 'tp' ? 'takes profit' : 'stops'} at ${stopOrder.triggerPx}`
     : isMarket
@@ -280,6 +298,11 @@ const OrderButton = ({
         {isPending && <IconLoader2 className="size-4 animate-spin" />}
         {label ?? (isSpot ? (isBuy ? 'Buy' : 'Sell') : isBuy ? 'Long' : 'Short')}
       </Button>
+      {problem && (
+        <p className="w-full text-center text-xs text-red" data-testid="order-problem">
+          {problem}
+        </p>
+      )}
     </>
   )
 }

@@ -4,6 +4,7 @@
 // main leg filled (e.g. an entry fills but its TP leg is rejected). The error
 // still carries the raw response, so the statuses are read from there too —
 // otherwise a filled order is reported to the user as a plain failure.
+import { cleanExchangeMessage } from './validate'
 
 export type LegStatus =
   | { kind: 'filled'; oid: number; totalSz: string; avgPx: string }
@@ -34,7 +35,9 @@ export function orderStatusesOf(resultOrError: unknown): unknown[] | null {
 export function parseLegStatus(raw: unknown): LegStatus {
   if (typeof raw === 'string') return { kind: 'waiting', detail: raw }
   if (typeof raw !== 'object' || raw === null) return { kind: 'unknown' }
-  if ('error' in raw && typeof raw.error === 'string') return { kind: 'error', message: raw.error }
+  if ('error' in raw && typeof raw.error === 'string') {
+    return { kind: 'error', message: cleanExchangeMessage(raw.error) }
+  }
   if ('filled' in raw && typeof raw.filled === 'object' && raw.filled !== null) {
     const f = raw.filled as { oid: number; totalSz: string; avgPx: string }
     return { kind: 'filled', oid: f.oid, totalSz: f.totalSz, avgPx: f.avgPx }

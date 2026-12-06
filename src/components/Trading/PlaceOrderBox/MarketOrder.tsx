@@ -403,6 +403,7 @@ const MarketOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           tpsl={tpsl}
           isMarket={true}
           isError={isError}
+          overMax={isError}
         />
       </div>
     </div>

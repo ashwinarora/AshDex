@@ -1,5 +1,6 @@
 import { ApiRequestError } from '@nktkas/hyperliquid'
 import { toast } from 'sonner'
+import { cleanExchangeMessage } from '@/utils/orders/validate'
 import { useSettingsStore } from '@/store/SettingsStore'
 
 /**
@@ -72,7 +73,8 @@ function isUserRejection(e: unknown): boolean {
  * can fall back to its action-specific string.
  */
 /** Rewrite the few exchange messages that don't explain themselves. */
-function friendlyMessage(message: string): string {
+function friendlyMessage(raw: string): string {
+  const message = cleanExchangeMessage(raw)
   if (/^user requires approval/i.test(message)) {
     return "This market's deployer only lets approved accounts trade or deposit here."
   }
