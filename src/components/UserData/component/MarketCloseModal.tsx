@@ -35,6 +35,7 @@ import {
   outcomeOf,
   reportOrderOutcome
 } from '@/components/Trading/PlaceOrderBox/components/reportOrderOutcome'
+import { splitPerpCoin } from '@/utils/hip3'
 interface MarketCloseModalProps {
   isOpen: boolean
   onClose: () => void
@@ -192,7 +193,7 @@ const MarketCloseModal: React.FC<MarketCloseModalProps> = ({ isOpen, onClose, cl
       outcome,
       toastId,
       requestedSz,
-      assetLabel: position.coin,
+      assetLabel: splitPerpCoin(position.coin).base,
       sideLabel: 'Closed',
       limitPrice: price,
       isImmediate: true

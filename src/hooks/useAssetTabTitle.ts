@@ -5,6 +5,7 @@ import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { DEFAULT_PAGE_TITLE } from '@/config/appMeta'
 import { formatPrice } from '@/utils/utils'
+import { splitPerpCoin } from '@/utils/hip3'
 
 interface Options {
   asset: string
@@ -66,7 +67,9 @@ export const useAssetTabTitle = ({ asset, isSpot }: Options) => {
       if (!perpsMeta) return
       const entry = perpsMeta.universe.find((u) => u.name === asset)
       if (!entry) return
-      symbol = entry.name
+      // HIP-3 markets read like Hyperliquid's tabs: "AAPL (xyz)", not "xyz:AAPL".
+      const { dex, base } = splitPerpCoin(entry.name)
+      symbol = dex ? `${base} (${dex})` : entry.name
 
       const rawPrice = allMids[asset]
       if (rawPrice != null) {

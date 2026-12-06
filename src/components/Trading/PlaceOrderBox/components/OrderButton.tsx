@@ -49,6 +49,8 @@ type OrderButtonProps = {
   label?: string
   /** The size is above the account's max (forms where isError means exactly that). */
   overMax?: boolean
+  /** A form-specific reason the order can't go (e.g. nothing to fill against). */
+  blockReason?: string | null
 }
 
 const OrderButton = ({
@@ -66,7 +68,8 @@ const OrderButton = ({
   isError,
   onSubmit,
   label,
-  overMax = false
+  overMax = false,
+  blockReason = null
 }: OrderButtonProps) => {
   const isConnected = useHasTradingAccount()
   const {
@@ -264,8 +267,8 @@ const OrderButton = ({
       : stopOrder && !(Number(stopOrder.triggerPx) > 0) && Number(assetAmount) > 0
         ? 'Enter a trigger price'
         : null
-  const reason = problem ?? formReason
-  const isDisabled = isInvalid || isError || isPending || !!problem
+  const reason = problem ?? blockReason ?? formReason
+  const isDisabled = isInvalid || isError || isPending || !!problem || !!blockReason
   const priceText = stopOrder
     ? `${stopOrder.isMarket ? 'Market' : limitPrice} when mark ${stopOrder.tpsl === 'tp' ? 'takes profit' : 'stops'} at ${stopOrder.triggerPx}`
     : isMarket

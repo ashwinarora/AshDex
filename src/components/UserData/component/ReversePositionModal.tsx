@@ -24,6 +24,7 @@ import {
   outcomeOf,
   reportOrderOutcome
 } from '@/components/Trading/PlaceOrderBox/components/reportOrderOutcome'
+import { splitPerpCoin } from '@/utils/hip3'
 
 type Position = ClearinghouseStateResponse['assetPositions'][number]['position']
 
@@ -113,7 +114,7 @@ const ReversePositionModal = ({
       outcome,
       toastId,
       requestedSz: orderSize,
-      assetLabel: coin,
+      assetLabel: splitPerpCoin(coin).base,
       sideLabel: isLong ? 'Reversed to short · sold' : 'Reversed to long · bought',
       limitPrice: price,
       isImmediate: true

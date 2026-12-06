@@ -15,6 +15,7 @@ import type { OrderTif } from '@/utils/orders/price'
 import type { LegLabel } from '@/utils/orders/results'
 import { outcomeOf, reportOrderOutcome } from './reportOrderOutcome'
 import { isIsolatedOnly, type MergedPerpMeta } from '@/utils/hip3'
+import { splitPerpCoin } from '@/utils/hip3'
 
 export const placePerpOrder = async ({
   sdkL1ActionClient,
@@ -182,7 +183,7 @@ export const placePerpOrder = async ({
     return
   }
 
-  const assetName = selectedAsset.split('-')[0]
+  const assetName = splitPerpCoin(selectedAsset.split('-')[0]).base
   const main = reportOrderOutcome({
     outcome,
     toastId,

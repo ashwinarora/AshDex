@@ -49,6 +49,7 @@ import { Button } from '@/components/ui/button'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import { Separator } from '@/components/ui/separator'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { splitPerpCoin } from '@/utils/hip3'
 interface IPositionsProps {
   isRTL: boolean
 }
@@ -172,7 +173,8 @@ const Positions = ({ isRTL }: IPositionsProps) => {
                 .perpsMeta?.universe.find((u) => u.name === info.row.original.coin)?.szDecimals ?? 4
             }
             isStatic={true}
-            suffix={info.row.original.coin}
+            // HIP-3 sizes read "0.02 SIM01", not "0.02 otrk:SIM01".
+            suffix={splitPerpCoin(info.row.original.coin).base}
           />
         )
       }),
