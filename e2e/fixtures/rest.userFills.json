@@ -1,1 +1,18 @@
-[{"coin": "BTC", "px": "79100.0", "sz": "0.001", "side": "B", "time": 1789120920000, "startPosition": "0.0", "dir": "Open Long", "closedPnl": "0.0", "hash": "0x0000000000000000000000000000000000000000000000000000000000000000", "oid": 5, "crossed": true, "fee": "0.03", "tid": 1, "feeToken": "USDC"}]
+[
+  {
+    "coin": "BTC",
+    "px": "79100.0",
+    "sz": "0.001",
+    "side": "B",
+    "time": 1789120920000,
+    "startPosition": "0.0",
+    "dir": "Open Long",
+    "closedPnl": "0.0",
+    "hash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "oid": 5,
+    "crossed": true,
+    "fee": "0.03",
+    "tid": 1,
+    "feeToken": "USDC"
+  }
+]
