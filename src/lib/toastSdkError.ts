@@ -42,6 +42,8 @@ export function toastSdkError(e: unknown, fallback: string, opts?: { id?: string
 
 function rawDetail(e: unknown): string | undefined {
   if (!e) return undefined
+  // A plain exchange message: the raw text (with its internal ids), not a quoted copy.
+  if (typeof e === 'string') return e.slice(0, 400)
   if (e instanceof ApiRequestError) return JSON.stringify(e.response ?? e.message).slice(0, 400)
   if (e instanceof Error) return `${e.name}: ${e.message}`.slice(0, 400)
   try {
