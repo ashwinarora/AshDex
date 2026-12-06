@@ -149,7 +149,7 @@ const LimitCloseModal: React.FC<LimitCloseModalProps> = ({ isOpen, onClose, clos
       finalSize = parseFloat(size).toFixed(szDecimals)
     }
 
-    const toastId = toast.loading('Closing position...')
+    const toastId = toast.loading('Placing limit close...')
     try {
       if (!sdkL1ActionClient) return
       const builder = getOrderBuilder()
@@ -177,16 +177,20 @@ const LimitCloseModal: React.FC<LimitCloseModalProps> = ({ isOpen, onClose, clos
         toastSdkError(status.error, 'Close position error', { id: toastId })
       } else if (typeof status === 'object' && 'filled' in status) {
         onClose()
-        toast.success('Position Closed Successfully', {
-          id: toastId
-        })
+        toast.success(
+          `Closed ${status.filled.totalSz} ${position.coin} at avg ${status.filled.avgPx}`,
+          {
+            id: toastId
+          }
+        )
       } else if (typeof status === 'object' && 'resting' in status) {
         const resting = status.resting
         if (resting) {
           onClose()
-          toast.success('Order Placed Successfully', {
-            id: toastId
-          })
+          toast.success(
+            `Limit close resting: ${isBuy ? 'buy' : 'sell'} ${normalizeDecimalString(finalSize)} ${position.coin} @ ${price} · #${resting.oid}`,
+            { id: toastId }
+          )
         }
       }
     } catch (error) {

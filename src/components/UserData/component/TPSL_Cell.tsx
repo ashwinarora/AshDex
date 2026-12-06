@@ -407,6 +407,7 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
             </div>
             <div className={cn('flex items-center gap-2 w-full', isRTL && 'flex-row-reverse')}>
               <Input
+                aria-label="Take-profit price"
                 value={tpTriggerPrice}
                 onChange={(e) => handleTpPriceChange(e.target.value)}
                 type="number"
@@ -415,6 +416,7 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
                 placeholder="0.00"
               />
               <Input
+                aria-label={tpMode === '%' ? 'Take-profit percent' : 'Take-profit amount in USD'}
                 value={tpMode === '%' ? tpPercent : tpValue}
                 onChange={(e) => handleTpValueChange(e.target.value)}
                 type="number"
@@ -457,11 +459,12 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
                   isRTL && 'text-end'
                 )}
               >
-                {'SL Value'}
+                {'SL Price'}
               </span>
             </div>
             <div className={cn('flex items-center gap-2 w-full', isRTL && 'flex-row-reverse')}>
               <Input
+                aria-label="Stop-loss price"
                 value={slTriggerPrice}
                 onChange={(e) => handleSlPriceChange(e.target.value)}
                 type="number"
@@ -470,6 +473,7 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
                 placeholder="0.00"
               />
               <Input
+                aria-label={slMode === '%' ? 'Stop-loss percent' : 'Stop-loss amount in USD'}
                 value={slMode === '%' ? slPercent : slValue}
                 onChange={(e) => handleSlValueChange(e.target.value)}
                 type="number"
@@ -528,6 +532,7 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
               className="w-full"
             />
             <Input
+              aria-label="Amount to protect"
               value={amount.toLocaleString()}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
