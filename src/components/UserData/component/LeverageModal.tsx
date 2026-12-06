@@ -146,6 +146,7 @@ const LeverageModal = ({ isOpen, onClose, asset }: LeverageModalProps) => {
                 <IconMinus className="size-4" />
               </Button>
               <Input
+                aria-label="Leverage"
                 className={cn('w-16 text-white')}
                 value={leverage}
                 onChange={(e) => {
