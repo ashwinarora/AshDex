@@ -179,6 +179,29 @@ test.describe('Limit TIF', () => {
   })
 })
 
+test.describe('Order size', () => {
+  test('a size typed before the account has loaded is kept', async ({ page }) => {
+    await installPosition(page)
+    // Hold the account back until the size is typed, as on a slow connection.
+    let releaseAccount = () => {}
+    const accountHeld = new Promise<void>((resolve) => (releaseAccount = resolve))
+    await page.route(/api\.hyperliquid(-testnet)?\.xyz\/info/, async (route) => {
+      const body = route.request().postDataJSON() as { type?: string } | null
+      if (body?.type !== 'clearinghouseState') return route.fallback()
+      await accountHeld
+      await route.fallback()
+    })
+    await openConnected(page)
+    await page.getByLabel('Order size in BTC').fill('0.001')
+    releaseAccount()
+    await expect(page.getByLabel('Order size in BTC')).toHaveValue('0.001')
+    const req = exchangeRequest(page, 'order')
+    await page.getByTestId('preorder-submit').click()
+    const order = (bodyOf(await req).action.orders as { s: string }[])[0]
+    expect(order.s).toBe('0.001')
+  })
+})
+
 test.describe('Take orders', () => {
   test('Take Market sends a tp trigger and accepts a decimal trigger price', async ({ page }) => {
     await installPosition(page)

@@ -117,8 +117,9 @@ const AmountInput = ({
     setIsError(newPercent > 100) // Update error state when max changes
   }, [clearingHouseState, usdAmount, maxAllowedUsd, setIsError])
 
+  // Typing is never dropped while the account loads; the % and over-max check
+  // need the account, and the effect above fills them in once it arrives.
   const handleAssetChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!clearingHouseState) return
     const input = e.target.value
 
     // Allow empty input or just a decimal point
@@ -148,6 +149,7 @@ const AmountInput = ({
     if (!isNaN(numValue)) {
       const newUsdAmount = numValue * parseFloat(limitPrice)
       setUsdAmount(newUsdAmount.toString())
+      if (!clearingHouseState) return
       const newPercent = (newUsdAmount / maxAllowedUsd) * 100
       setUsdPercent(newPercent)
       setIsError(newPercent > 100) // Error if exceeds 100%
@@ -155,7 +157,6 @@ const AmountInput = ({
   }
 
   const handleUSDChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!clearingHouseState) return
     const input = e.target.value
 
     // Allow empty input or just a decimal point
@@ -181,6 +182,7 @@ const AmountInput = ({
     } else {
       setAssetAmount('')
     }
+    if (!clearingHouseState) return
     const newPercent = (parseFloat(input) / maxAllowedUsd) * 100
     setUsdPercent(newPercent)
     setIsError(newPercent > 100) // Error if exceeds 100%
