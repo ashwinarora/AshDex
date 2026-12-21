@@ -58,6 +58,10 @@ class ChaseEngine {
   private lastAction = new Map<string, number>()
   /** Oids we replaced ourselves; their "canceled" updates are expected. */
   private replacedOids = new Set<number>()
+  /** Coins whose chase is still starting: their book must survive `releaseUnusedBooks`. */
+  private startingCoins = new Map<string, number>()
+  /** The builder each chase was started with, so a re-placed order carries it too. */
+  private builders = new Map<string, OrderBuilder>()
   /** Price we last asked for, per chase, to spot edits made elsewhere. */
   private requestedPx = new Map<string, number>()
 
@@ -128,12 +132,14 @@ class ChaseEngine {
     } catch (error) {
       console.error('[chase] book feed failed', error)
     }
+    // Released while we were subscribing: don't leave the feed open.
+    if (this.books.get(coin) !== entry) entry.sub?.unsubscribe().catch(() => {})
   }
 
   private releaseUnusedBooks() {
     const coins = new Set(liveChases().map((c) => c.coin))
     for (const [coin, entry] of this.books) {
-      if (!coins.has(coin)) {
+      if (!coins.has(coin) && !this.startingCoins.has(coin)) {
         entry.sub?.unsubscribe().catch(() => {})
         this.books.delete(coin)
       }
@@ -149,6 +155,18 @@ class ChaseEngine {
     }
     const client = this.hl().sdkL1ActionClient
     if (!client) return false
+    const coin = params.coin
+    this.startingCoins.set(coin, (this.startingCoins.get(coin) ?? 0) + 1)
+    try {
+      return await this.startChase(params, client)
+    } finally {
+      const left = (this.startingCoins.get(coin) ?? 1) - 1
+      if (left > 0) this.startingCoins.set(coin, left)
+      else this.startingCoins.delete(coin)
+    }
+  }
+
+  private async startChase(params: StartParams, client: hl.ExchangeClient): Promise<boolean> {
     await this.setAccount(params.account)
     await this.ensureAccountFeeds()
     await this.ensureBook(params.coin)
@@ -174,6 +192,7 @@ class ChaseEngine {
       createdAt: Date.now()
     }
     this.store().add(chase)
+    this.builders.set(chase.id, params.builder)
 
     // A post-only order can lose a race with the book; retry with a fresh price.
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -386,6 +405,7 @@ class ChaseEngine {
     try {
       const res = await client.order({
         grouping: 'na',
+        builder: this.builders.get(id),
         orders: [
           {
             a: chase.assetId,
