@@ -7,7 +7,7 @@ import { Skeleton } from '../../ui/skeleton'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
 import ReactiveText from '../../reactive-text'
-import SpotTable from './SpotTable'
+import MarketTable from './MarketTable'
 import { Separator } from '@/components/ui/separator'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -29,7 +29,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 // import { useScreenSize } from '@/hooks/useScreenSize'
 import { useShallow } from 'zustand/react/shallow'
-import { useRouter } from 'next/navigation'
 
 interface ISelectorProps {
   selectedAsset: string
@@ -52,7 +51,6 @@ const SpotSelector = ({ selectedAsset, isRTL }: ISelectorProps) => {
   const { toggleFavorite, favorites } = useFavorites(true)
   const { data: spotMeta, spotKeyToName, spotKeyToBaseName } = useSpotMeta()
   // const { isMobile } = useScreenSize()
-  const router = useRouter()
   // const tabs = useMemo(
   //   () => [
   //     { label: 'All', icon: null },
@@ -186,7 +184,7 @@ const SpotSelector = ({ selectedAsset, isRTL }: ISelectorProps) => {
   }, [])
 
   return (
-    <div className="flex items-center justify-between p-2 h-14 bg-secondary rounded-md">
+    <div className="flex items-center justify-between p-2 h-14 bg-secondary rounded-md min-w-0">
       <div className={cn('flex items-center gap-2 w-full h-full', isRTL && 'flex-row-reverse')}>
         <Button
           onClick={handleToggleFavorite}
@@ -216,7 +214,7 @@ const SpotSelector = ({ selectedAsset, isRTL }: ISelectorProps) => {
           </PopoverTrigger>
           <PopoverContent
             align={isRTL ? 'end' : 'start'}
-            className="w-[100vw] md:w-3xl h-80 z-30 p-2 flex bg-popover flex-col gap-2"
+            className="w-[100vw] md:w-3xl h-[28rem] z-30 p-2 flex bg-popover flex-col gap-2"
           >
             <div
               className={cn('flex items-center w-full h-fit gap-2', isRTL && 'flex-row-reverse')}
@@ -230,15 +228,13 @@ const SpotSelector = ({ selectedAsset, isRTL }: ISelectorProps) => {
                 className={cn('p-2 focus:outline-none w-full text-start text-white text-sm')}
               />
             </div>
-            <SpotTable
-              isRTL={isRTL}
+            <MarketTable
               searchTerm={searchTerm}
-              selectedAsset={selectedAsset}
-              selectedTab={'all'}
-              setSelectedAsset={(asset) => {
-                const keyToToken = spotKeyToName.get(asset).split('/')[0]
-                router.push(`/spot/${keyToToken}`)
+              selectedCoin={selectedAsset}
+              initialTab="spot"
+              onNavigate={() => {
                 setIsOpen(false)
+                setSearchTerm('')
               }}
             />
           </PopoverContent>
@@ -246,7 +242,7 @@ const SpotSelector = ({ selectedAsset, isRTL }: ISelectorProps) => {
         <Separator orientation="vertical" className="hidden md:block !h-full" />
         <div
           className={cn(
-            'hidden md:flex flex-nowrap gap-4 px-2 w-full items-center justify-between text-white text-xs',
+            'hidden md:flex flex-nowrap gap-4 px-2 w-full min-w-0 overflow-x-auto no-scrollbar items-center justify-between text-white text-xs',
             isRTL && 'flex-row-reverse'
           )}
         >

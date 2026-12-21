@@ -16,7 +16,8 @@ import {
 } from '@tabler/icons-react'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import ReactiveText from '../../reactive-text'
-import PerpsTable from './PerpsTable'
+import MarketTable from './MarketTable'
+import { splitPerpCoin } from '@/utils/hip3'
 import { Separator } from '@/components/ui/separator'
 // import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -27,7 +28,6 @@ import { Button } from '@/components/ui/button'
 import PerpsCountdown from './PerpsCountdown'
 import { useShallow } from 'zustand/react/shallow'
 import clsx from 'clsx'
-import { useRouter } from 'next/navigation'
 
 interface ISelectorProps {
   selectedAsset: string
@@ -60,7 +60,6 @@ const Selector = ({ selectedAsset, isRTL }: ISelectorProps) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const { toggleFavorite, favorites } = useFavorites(false)
-  const router = useRouter()
   const { context: selectedAssetContext } = useMemo(() => {
     const idx = getPerpsUniverseIndex(perpsMeta?.universe || [], selectedAsset)
     return { context: perpAssetContext[idx] || null }
@@ -186,6 +185,18 @@ const Selector = ({ selectedAsset, isRTL }: ISelectorProps) => {
     [selectedAsset, toggleFavorite]
   )
 
+  // ⌘K / Ctrl+K opens the market list from anywhere on the page.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        setIsOpen((o) => !o)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
   useEffect(() => {
     const listener = (event: MouseEvent) => {
       const target = event.target as Node
@@ -202,7 +213,9 @@ const Selector = ({ selectedAsset, isRTL }: ISelectorProps) => {
   }, [])
 
   return (
-    <div className={clsx('flex items-center justify-between p-2 h-14 bg-secondary rounded-md')}>
+    <div
+      className={clsx('flex items-center justify-between p-2 h-14 bg-secondary rounded-md min-w-0')}
+    >
       <div
         className={clsx('flex items-center gap-2 w-full h-full', isRTL ? 'flex-row-reverse' : '')}
       >
@@ -225,13 +238,20 @@ const Selector = ({ selectedAsset, isRTL }: ISelectorProps) => {
               className="!h-fit !p-2 w-36 flex items-center justify-between gap-2"
               data-testid="asset-selector-trigger"
             >
-              <h1 className="text-white text-sm font-semibold">{selectedAsset}-USD</h1>
+              <h1 className="text-white text-sm font-semibold flex items-center gap-1">
+                {`${splitPerpCoin(selectedAsset).base}-USD`}
+                {splitPerpCoin(selectedAsset).dex && (
+                  <span className="px-1 rounded bg-primary/15 text-[10px] text-primary">
+                    {splitPerpCoin(selectedAsset).dex}
+                  </span>
+                )}
+              </h1>
               <IconChevronDown className="size-4 text-white" />
             </Button>
           </PopoverTrigger>
           <PopoverContent
             align={isRTL ? 'end' : 'start'}
-            className="w-[100vw] md:w-3xl h-96 bg-popover z-30 p-2 flex flex-col gap-2"
+            className="w-[100vw] md:w-3xl h-[28rem] bg-popover z-30 p-2 flex flex-col gap-2"
           >
             <div className="flex items-center w-full h-fit gap-2">
               <Input
@@ -276,15 +296,12 @@ const Selector = ({ selectedAsset, isRTL }: ISelectorProps) => {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup> */}
-            <PerpsTable
-              isRTL={isRTL}
-              selectedTab={'all'}
+            <MarketTable
               searchTerm={searchTerm}
-              setIsOpen={setIsOpen}
-              selectedAsset={selectedAsset}
-              setSelectedAsset={(asset) => {
-                router.push(`/${asset}`)
+              selectedCoin={selectedAsset}
+              onNavigate={() => {
                 setIsOpen(false)
+                setSearchTerm('')
               }}
             />
           </PopoverContent>
@@ -292,7 +309,7 @@ const Selector = ({ selectedAsset, isRTL }: ISelectorProps) => {
         <Separator orientation="vertical" className="hidden md:block !h-full" />
         <div
           className={clsx(
-            'hidden md:flex flex-nowrap gap-4 px-2 w-full items-center justify-between text-white text-xs',
+            'hidden md:flex flex-nowrap gap-4 px-2 w-full min-w-0 overflow-x-auto no-scrollbar items-center justify-between text-white text-xs',
             isRTL ? 'flex-row-reverse' : ''
           )}
         >

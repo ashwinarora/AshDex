@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import Chart from '@/components/Trading/Chart/Chart'
 import ChartHeader from '@/components/Trading/Chart/ChartHeader'
@@ -15,6 +15,7 @@ import OutcomeHeader from './OutcomeHeader'
 import OutcomeOrderBox from './OutcomeOrderBox'
 import OutcomeProbabilityChart from './OutcomeProbabilityChart'
 import DeployerDisclaimerModal from './DeployerDisclaimerModal'
+import { useHistoryFiltersStore } from '@/store/HistoryFiltersStore'
 
 type Props = { outcome: ResolvedOutcome; side: 0 | 1; resolved: ResolvedOutcomeMeta }
 
@@ -23,6 +24,11 @@ const OutcomeTrading = ({ outcome, side, resolved }: Props) => {
   const { isDesktop } = useScreenSize()
   const [chartTab, setChartTab] = useState<'candles' | 'outcomes'>('candles')
   const coin = outcome.sides[side].coin
+  // Tell the history tabs which market is on screen ("This market" filter).
+  useEffect(() => {
+    useHistoryFiltersStore.getState().setCurrentCoin(coin)
+    return () => useHistoryFiltersStore.getState().setCurrentCoin(null)
+  }, [coin])
   const sideName = outcome.sides[side].name
 
   const probabilitySeries = useMemo(() => {
@@ -57,7 +63,7 @@ const OutcomeTrading = ({ outcome, side, resolved }: Props) => {
       </div>
       {chartTab === 'candles' ? (
         <>
-          <ChartHeader />
+          <ChartHeader coin={coin} />
           <Chart selectedAsset={coin} selectedInterval={selectedInterval} />
         </>
       ) : (

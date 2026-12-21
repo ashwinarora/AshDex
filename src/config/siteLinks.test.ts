@@ -21,7 +21,9 @@ describe('noContactBuildEnv', () => {
     expect(noContactBuildEnv(undefined)).toEqual({
       NEXT_PUBLIC_NO_CONTACT: 'false',
       NEXT_PUBLIC_HLTOOLS_PROMO_URL: 'https://hltools.tech',
-      NEXT_PUBLIC_AUTHOR_URL: 'https://ashwinarora.com'
+      NEXT_PUBLIC_AUTHOR_URL: 'https://ashwinarora.com',
+      NEXT_PUBLIC_SHARE_URL: 'https://ashdex.app',
+      NEXT_PUBLIC_X_POST_URL: 'https://x.com/intent/post'
     })
     expect(noContactBuildEnv('false')).toEqual(noContactBuildEnv(undefined))
   })
@@ -37,6 +39,14 @@ describe('noContactBuildEnv', () => {
     expect(noContactBuildEnv('true').NEXT_PUBLIC_AUTHOR_URL).toBe(
       'https://showcase.ashwinarora.com'
     )
+  })
+
+  it('names the showcase site on shared PnL cards in no-contact mode', () => {
+    expect(noContactBuildEnv('true').NEXT_PUBLIC_SHARE_URL).toBe('https://showcase.ashdex.app')
+  })
+
+  it('leaves out Share on X in no-contact mode', () => {
+    expect(noContactBuildEnv('true').NEXT_PUBLIC_X_POST_URL).toBe('')
   })
 
   it('leaves the treasury hl-tools URL to the environment in normal mode', () => {

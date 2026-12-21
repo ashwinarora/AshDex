@@ -21,6 +21,9 @@ function humaniseOrderStatus(raw: string): string {
 
 import React, { useMemo, useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useHistoryExport, useHistoryFilters } from './component/HistoryToolbar'
+import { csvName, passesFilters } from '@/utils/historyFilters'
+import { downloadCsv, toCsv } from '@/utils/csv'
 import { useHasTradingAccount, useTradingAccount } from '@/hooks/useTradingAccount'
 import {
   createColumnHelper,
@@ -52,6 +55,7 @@ import { useScreenSize } from '@/hooks/useScreenSize'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { useOutcomeCoinLabel } from '@/hooks/useOutcomeMarket'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import PerpCoinLabel from '@/components/Trading/PerpCoinLabel'
 
 const OrderHistoryTable: React.FC<{ isRTL: boolean }> = ({ isRTL }) => {
   const isConnected = useHasTradingAccount()
@@ -108,7 +112,7 @@ const OrderHistoryTable: React.FC<{ isRTL: boolean }> = ({ isRTL }) => {
           if (name.includes('@')) {
             return spotKeyToName.get(name)
           }
-          return name
+          return <PerpCoinLabel coin={name} />
         },
         enableSorting: true,
         meta: { label: 'Coin' }
@@ -246,8 +250,44 @@ const OrderHistoryTable: React.FC<{ isRTL: boolean }> = ({ isRTL }) => {
     [columnHelper, isRTL, outcomeLabel, spotKeyToName]
   )
 
+  const filters = useHistoryFilters()
+  const rows = useMemo(
+    () =>
+      orderHistory.filter((h) =>
+        passesFilters({ coin: h.order.coin, side: h.order.side }, filters)
+      ),
+    [orderHistory, filters]
+  )
+  useHistoryExport(() =>
+    downloadCsv(
+      csvName('order-history'),
+      toCsv(rows, [
+        { header: 'Time (UTC)', value: (h) => new Date(h.order.timestamp).toISOString() },
+        {
+          header: 'Market',
+          value: (h) =>
+            h.order.coin.startsWith('#')
+              ? outcomeLabel(h.order.coin, 'full')
+              : (spotKeyToName.get(h.order.coin) ?? h.order.coin)
+        },
+        { header: 'Type', value: (h) => h.order.orderType },
+        { header: 'Side', value: (h) => (h.order.side === 'B' ? 'Buy' : 'Sell') },
+        { header: 'Price', value: (h) => h.order.limitPx },
+        { header: 'Size', value: (h) => h.order.origSz },
+        {
+          header: 'Filled',
+          value: (h) => (Number(h.order.origSz) - Number(h.order.sz)).toString()
+        },
+        { header: 'Trigger', value: (h) => (h.order.isTrigger ? h.order.triggerCondition : '') },
+        { header: 'Reduce only', value: (h) => (h.order.reduceOnly ? 'Yes' : 'No') },
+        { header: 'Status', value: (h) => h.status },
+        { header: 'Order ID', value: (h) => h.order.oid }
+      ])
+    )
+  )
+
   const table = useReactTable({
-    data: orderHistory,
+    data: rows,
     columns,
     state: { sorting },
     onSortingChange: setSorting,

@@ -11,16 +11,19 @@ import NetworkSwitchButton from './NetworkSwitchButton'
 import FaucetButton from './Faucet/FaucetButton'
 import { useTreasuryLinkOut } from './Treasury/TreasuryLinkOut'
 import AccountPill from './Treasury/AccountPill'
+import SettingsDialog, { useSettingsDialog } from './Settings/SettingsDialog'
 import ashdexLogo from '@/assets/images/logo.svg'
 import { NavigationMenu, NavigationMenuItem, NavigationMenuLink } from './ui/navigation-menu'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuSeparator,
   DropdownMenuItem,
   DropdownMenuTrigger
 } from './ui/dropdown-menu'
 import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
+import { isTestnet } from '@/utils/constants'
 import {
   IconChevronDown,
   IconCopy,
@@ -37,6 +40,8 @@ import { useAccountAbstraction } from '@/store/HyperliquidStore'
 import { NO_CONTACT } from '@/config/noContact'
 
 type MenuItem = {
+  /** Only in the top bar on very wide screens; otherwise under More. */
+  wideOnly?: boolean
   name: string
   path: string
   isComingSoon?: boolean
@@ -53,7 +58,7 @@ const Header: FC = () => {
   const { openConnectWalletModal } = useWalletModal()
   const { isTreasury, hrefFor } = useTreasuryLinkOut()
   const treasuryWithdrawHref = hrefFor('withdraw3')
-  const { isMobile } = useScreenSize()
+  const { isMobile, isTablet } = useScreenSize()
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
@@ -77,8 +82,34 @@ const Header: FC = () => {
     { name: 'Futures', path: '/', isComingSoon: false },
     { name: 'Spot', path: '/spot', isComingSoon: false },
     { name: 'Outcomes', path: '/outcomes', isComingSoon: false },
-    { name: 'Portfolio', path: '/portfolio', isComingSoon: false }
+    { name: 'Portfolio', path: '/portfolio', isComingSoon: false },
+    { name: 'Earn', path: '/earn', isComingSoon: false, wideOnly: true },
+    { name: 'Vaults', path: '/vaults', isComingSoon: false, wideOnly: true }
   ]
+
+  // Less-travelled pages and outside links live under "More" (Hyperliquid's layout).
+  const moreMenu: { name: string; path: string; external?: boolean }[] = [
+    { name: 'Staking', path: '/staking' },
+    { name: 'Funding comparison', path: '/funding' },
+    { name: 'Leaderboard', path: '/leaderboard' },
+    { name: 'Fees', path: '/account?tab=fees' },
+    { name: 'Referrals', path: '/account?tab=referrals' },
+    { name: 'Sub-accounts', path: '/account?tab=sub-accounts' },
+    { name: 'API wallets', path: '/account?tab=api' },
+    { name: 'Builder fees', path: '/account?tab=builders' },
+    {
+      name: 'Explorer',
+      path: `${isTestnet ? 'https://app.hyperliquid-testnet.xyz' : 'https://app.hyperliquid.xyz'}/explorer`,
+      external: true
+    },
+    {
+      name: 'Hyperliquid docs',
+      path: 'https://hyperliquid.gitbook.io/hyperliquid-docs',
+      external: true
+    }
+  ]
+  const openMore = (item: (typeof moreMenu)[number]) =>
+    item.external ? window.open(item.path, '_blank', 'noopener,noreferrer') : router.push(item.path)
 
   const mobileMenu: MenuItem[] = desktopMenu
 
@@ -145,7 +176,8 @@ const Header: FC = () => {
         </span>
       </div>
       <div className="h-full flex-1 w-full md:w-fit flex px-2 items-center md:!justify-start justify-end">
-        {isMobile ? (
+        {/* Below desktop width the full nav doesn't fit beside the account buttons. */}
+        {isMobile || isTablet ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -182,11 +214,24 @@ const Header: FC = () => {
                   </DropdownMenuItem>
                 )
               })}
+              <DropdownMenuSeparator />
+              {moreMenu.map((item) => (
+                <DropdownMenuItem key={item.name} onClick={() => openMore(item)}>
+                  {item.name}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid="menu-settings"
+                onClick={() => useSettingsDialog.getState().setOpen(true)}
+              >
+                {'Settings'}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
           <NavigationMenu className="h-full md:flex hidden w-full items-center justify-start">
-            {desktopMenu?.map(({ name, path, isComingSoon }) =>
+            {desktopMenu?.map(({ name, path, isComingSoon, wideOnly }) =>
               isComingSoon ? (
                 // Render as an anchor with aria-disabled=true so screen readers
                 // announce it as a disabled nav target, not as plain text.
@@ -205,7 +250,10 @@ const Header: FC = () => {
                 </a>
               ) : (
                 <NavigationMenuItem
-                  className="h-full flex items-center justify-center w-24"
+                  className={cn(
+                    'h-full items-center justify-center w-24',
+                    wideOnly ? 'hidden 2xl:flex' : 'flex'
+                  )}
                   key={name}
                 >
                   <NavigationMenuLink
@@ -220,15 +268,60 @@ const Header: FC = () => {
                 </NavigationMenuItem>
               )
             )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  data-testid="nav-more"
+                  className={cn(
+                    'h-full px-4 text-sm flex items-center gap-1 text-white hover:text-white',
+                    (pathname?.startsWith('/staking') ||
+                      pathname?.startsWith('/earn') ||
+                      pathname?.startsWith('/vaults') ||
+                      pathname?.startsWith('/account') ||
+                      pathname?.startsWith('/funding') ||
+                      pathname?.startsWith('/leaderboard')) &&
+                      'text-primary font-semibold'
+                  )}
+                >
+                  {'More'}
+                  <IconChevronDown className="size-3" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-44">
+                {desktopMenu
+                  .filter((item) => item.wideOnly)
+                  .map((item) => (
+                    <DropdownMenuItem
+                      key={item.name}
+                      className="2xl:hidden"
+                      onClick={() => router.push(item.path)}
+                    >
+                      {item.name}
+                    </DropdownMenuItem>
+                  ))}
+                {moreMenu.map((item) => (
+                  <DropdownMenuItem
+                    key={item.name}
+                    onClick={() => openMore(item)}
+                    data-testid={`nav-more-${item.name}`}
+                  >
+                    {item.name}
+                    {item.external && <span className="ml-auto text-white/40">{'↗'}</span>}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </NavigationMenu>
         )}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 md:gap-2">
         {/* The other network's deployment is a normal-mode site. */}
         {!NO_CONTACT && <NetworkSwitchButton />}
         <FaucetButton />
         {!isMobile && <BridgeButton />}
         <AccountPill />
+        <SettingsDialog />
         {isWalletConnected ? (
           <div className="flex items-center gap-2">
             <DropdownMenu>
@@ -241,7 +334,8 @@ const Header: FC = () => {
                 >
                   {modeLabel && (
                     <span
-                      className="rounded-sm bg-primary/20 text-primary text-[10px] px-1.5 py-0.5 font-medium"
+                      // Below sm the header has no room; the mode shows in this menu instead.
+                      className="max-sm:hidden rounded-sm bg-primary/20 text-primary text-[10px] px-1.5 py-0.5 font-medium"
                       data-testid="header-account-mode"
                       title={
                         accountAbstraction === 'unifiedAccount'
@@ -259,6 +353,11 @@ const Header: FC = () => {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56" align="end">
+                {modeLabel && (
+                  <DropdownMenuItem disabled className="sm:hidden text-primary">
+                    {`${modeLabel} account`}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={handleCopy}>
                   <IconCopy className="size-4 text-inherit" />
                   Copy Address

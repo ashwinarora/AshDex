@@ -6,7 +6,8 @@ import AmountInput from './components/AmountInput'
 import BuyOrSell from './components/BuyOrSell'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { Separator } from '@/components/ui/separator'
-import { Input } from '@/components/ui/input'
+import TriggerPriceInput from './components/TriggerPriceInput'
+import type { TriggerKind } from '@/utils/orders/trigger'
 import { Toggle } from '@/components/ui/toggle'
 import { IconCheckbox, IconInfoCircle, IconSquare } from '@tabler/icons-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -16,13 +17,17 @@ import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { MAX_DECIMALS_PERP, MAX_DECIMALS_SPOT } from '@/utils/constants'
 import { getPerpsUniverseIndex } from '@/utils/utils'
 
-const StopMarket = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
+const StopMarket = ({
+  selectedAsset,
+  isRTL,
+  kind = 'sl'
+}: IPlaceOrderProps & { kind?: TriggerKind }) => {
   const { allMids } = useHyperliquidStore(
     useShallow((state) => ({
       allMids: state.allMids
     }))
   )
-  const [stopPrice, setStopPrice] = useState(0)
+  const [stopPrice, setStopPrice] = useState('')
   const [isReduceOnly, setIsReduceOnly] = useState(false)
   const [isBuy, setIsBuy] = useState(true)
   const [assetAmount, setAssetAmount] = useState<string>('')
@@ -108,18 +113,14 @@ const StopMarket = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           isRTL={isRTL}
         />
         <Separator orientation="horizontal" />
-        <label htmlFor="stopPrice" className={cn('text-xs text-white/70', isRTL && 'text-end')}>
-          {'Stop Price'}
-        </label>
-        <Input
-          type="text"
-          placeholder="0"
+        <TriggerPriceInput
+          label={kind === 'tp' ? 'Take Price' : 'Stop Price'}
           value={stopPrice}
-          onChange={(e) => setStopPrice(parseFloat(e.target.value) || 0)}
-          className={cn(
-            'w-full text-end shrink-0 text-white placeholder:text-white',
-            isRTL && 'text-start'
-          )}
+          onChange={setStopPrice}
+          selectedAsset={selectedAsset}
+          isBuy={isBuy}
+          kind={kind}
+          isRTL={isRTL}
         />
         <Separator orientation="horizontal" />
         <AmountInput
@@ -160,7 +161,6 @@ const StopMarket = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           selectedAsset={selectedAsset}
           isBuy={isBuy}
           isCross={isCross}
-          isPostOnly={false}
           isReduceOnly={isReduceOnly}
           leverage={leverage}
           assetAmount={assetAmount}
@@ -173,10 +173,11 @@ const StopMarket = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
             // limit — which rests un-filled when the trigger later hits at a
             // very different price.
             isMarket: true,
-            tpsl: 'sl',
-            triggerPx: stopPrice
+            tpsl: kind,
+            triggerPx: Number(stopPrice)
           }}
           isError={isError}
+          overMax={isError}
         />
       </div>
     </div>

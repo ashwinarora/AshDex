@@ -10,6 +10,8 @@ import { EstablishConnectionProvider } from '@/context/EstablishConnection'
 import HyperLiquidInitializer from './HyperliquidInitializer'
 import TreasuryBanner from '@/components/Treasury/TreasuryBanner'
 import OutcomeSettlementToaster from '@/components/Outcomes/OutcomeSettlementToaster'
+import ChaseRunner from '@/components/Chase/ChaseRunner'
+import FillsWatcher from '@/components/Fills/FillsWatcher'
 import dynamic from 'next/dynamic'
 import WagmiProvider from './WagmiProvider'
 import { DEFAULT_PAGE_TITLE } from '@/config/appMeta'
@@ -59,6 +61,8 @@ export default function RootLayout({
         <GoogleAnalytics gaId="G-KR3QTG3TBY" />
         <WagmiProvider>
           <HyperLiquidInitializer />
+          <ChaseRunner />
+          <FillsWatcher />
           <OutcomeSettlementToaster />
           <WalletModalProvider>
             <EstablishConnectionProvider>

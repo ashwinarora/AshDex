@@ -33,6 +33,10 @@ import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import { isTestnet } from '@/utils/constants'
+import { explorerTxUrl, hasTxHash } from '@/utils/explorer'
+import { useHistoryExport } from './component/HistoryToolbar'
+import { csvName } from '@/utils/historyFilters'
+import { downloadCsv, toCsv } from '@/utils/csv'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 type FilteredLedgerUpdate = {
   time: number
@@ -59,11 +63,8 @@ const getArbiscanUrl = (hash: string) => {
   return isTestnet ? `https://sepolia.arbiscan.io/tx/${hash}` : `https://arbiscan.io/tx/${hash}`
 }
 
-const getHyperliquidExplorerUrl = (hash: string) => {
-  return isTestnet
-    ? `https://testnet.hyperliquid.xyz/explorer/tx/${hash}`
-    : `https://app.hyperliquid.xyz/explorer/tx/${hash}`
-}
+// testnet.hyperliquid.xyz doesn't exist; the testnet explorer lives on app.hyperliquid-testnet.xyz.
+const getHyperliquidExplorerUrl = explorerTxUrl
 
 const getActionLabel = (type: string) => {
   switch (type) {
@@ -306,6 +307,28 @@ const DepositsWithdrawalsTable: React.FC<{ isRTL: boolean }> = ({ isRTL }) => {
       })
     ],
     [address]
+  )
+
+  useHistoryExport(() =>
+    downloadCsv(
+      csvName('deposits-withdrawals'),
+      toCsv(filteredData, [
+        { header: 'Time (UTC)', value: (u) => new Date(u.time).toISOString() },
+        { header: 'Action', value: (u) => getActionLabel(u.delta.type) },
+        {
+          header: 'Amount',
+          value: (u) => u.delta.usdc ?? (u.delta as { amount?: string }).amount ?? ''
+        },
+        { header: 'Token', value: (u) => u.delta.token ?? 'USDC' },
+        { header: 'Fee', value: (u) => u.delta.fee ?? '' },
+        { header: 'Destination', value: (u) => u.delta.destination ?? '' },
+        {
+          header: 'Status',
+          value: (u) => ((u as { isPending?: boolean }).isPending ? 'Pending' : 'Completed')
+        },
+        { header: 'Tx hash', value: (u) => (hasTxHash(u.hash) ? u.hash : '') }
+      ])
+    )
   )
 
   const table = useReactTable({

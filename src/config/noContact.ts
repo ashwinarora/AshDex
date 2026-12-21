@@ -16,3 +16,9 @@ export const HLTOOLS_URL = process.env.NEXT_PUBLIC_HLTOOLS_PROMO_URL as string
 
 /** My site, for the footer credit, on the deployment that matches this one. */
 export const AUTHOR_URL = process.env.NEXT_PUBLIC_AUTHOR_URL as string
+
+/** This site's public address for shared posts and the Share PnL card: ashdex.app, or its showcase. */
+export const SHARE_URL = process.env.NEXT_PUBLIC_SHARE_URL as string
+
+/** X's compose page for "Share on X", or '' in no-contact mode, where the button is not shown. */
+export const X_POST_URL = process.env.NEXT_PUBLIC_X_POST_URL as string

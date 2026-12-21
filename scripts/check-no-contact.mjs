@@ -118,7 +118,12 @@ const ALLOWED = [
 
 // Values for the dynamic route segments, so the on-demand routes can be requested. A new
 // dynamic segment has to be added here; the check fails rather than skip a route.
-const ROUTE_PARAMS = { asset: 'BTC', outcomeId: '1210', side: 'yes' }
+const ROUTE_PARAMS = {
+  asset: 'BTC',
+  outcomeId: '1210',
+  side: 'yes',
+  address: '0x0000000000000000000000000000000000000000'
+}
 const MISSING_PAGE = '/no-contact-check/missing/page'
 
 const findings = []

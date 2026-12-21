@@ -18,6 +18,10 @@ test.describe('Advanced order tabs', () => {
     // menu items report "not stable" during the open frames. force:true skips
     // the stability check — we're only testing reachability, not pointer physics.
     const pickOption = async (testid: string) => {
+      // The previous menu is still animating closed right after a pick or
+      // Escape; reopening then matches the fading item, which vanishes under
+      // the click (the long-standing flake). Wait until no menu is open.
+      await expect(page.getByRole('menu')).toHaveCount(0)
       await trigger.click()
       const item = page.getByTestId(testid)
       await expect(item).toBeVisible()

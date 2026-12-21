@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { useShallow } from 'zustand/react/shallow'
-import { formatPrice, getPerpsUniverseIndex } from '@/utils/utils'
+import { getPerpsUniverseIndex } from '@/utils/utils'
 import { trimDecimals } from '@/utils/format'
 import { toast } from 'sonner'
 import { toastSdkError } from '@/lib/toastSdkError'
@@ -30,6 +30,12 @@ import { useAgentApproval } from '@/context/EstablishConnection'
 import { useTradingAccount } from '@/hooks/useTradingAccount'
 import { useWalletModal } from '@/context/WalletModalContext'
 import { normalizeDecimalString } from '@/utils/decimalString'
+import { DEFAULT_MARKET_SLIPPAGE_PCT, MARKET_TIF, marketBoundPrice } from '@/utils/orders/price'
+import {
+  outcomeOf,
+  reportOrderOutcome
+} from '@/components/Trading/PlaceOrderBox/components/reportOrderOutcome'
+import { splitPerpCoin } from '@/utils/hip3'
 interface MarketCloseModalProps {
   isOpen: boolean
   onClose: () => void
@@ -131,64 +137,67 @@ const MarketCloseModal: React.FC<MarketCloseModalProps> = ({ isOpen, onClose, cl
     if (!agentWallet || !position || !perpsMeta) return
 
     const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, position.coin)
+    const assetId = perpsMeta?.universe[assetIndex]?.assetId ?? assetIndex
     const szDecimals = perpsMeta.universe[assetIndex].szDecimals
     const isBuy = !(Number(position.szi) > 0)
     const mid = allMids[position.coin]
-    const price = isBuy ? Number(mid) * 1.1 : Number(mid) * 0.9
-    const tif = 'Gtc'
+    // Worst acceptable price, sent as FrontendMarket: whatever can't fill
+    // within it is cancelled instead of resting on the book.
+    const price = marketBoundPrice({
+      referencePx: mid,
+      isBuy,
+      slippagePct: DEFAULT_MARKET_SLIPPAGE_PCT,
+      szDecimals
+    })
     let finalSize = size
     if (sizeType === 'usd') {
-      const priceNum = parseFloat(price.toString())
-      const sizeNum = parseFloat(size)
-      finalSize = (sizeNum / priceNum).toFixed(szDecimals)
+      // USD → coin uses the expected fill (mid), not the slippage bound.
+      finalSize = (parseFloat(size) / Number(mid)).toFixed(szDecimals)
     } else {
       finalSize = parseFloat(size).toFixed(szDecimals)
     }
+    const requestedSz = normalizeDecimalString(finalSize)
 
     const toastId = toast.loading('Closing position...')
+    if (!sdkL1ActionClient || !price) {
+      toast.dismiss(toastId)
+      return
+    }
+    let resultOrError: unknown
     try {
-      if (!sdkL1ActionClient) return
       const builder = getOrderBuilder(true)
-      const order = await sdkL1ActionClient.order({
+      resultOrError = await sdkL1ActionClient.order({
         grouping: 'na',
         builder,
         orders: [
           {
-            a: assetIndex,
+            a: assetId,
             b: isBuy,
-            p: formatPrice(price, szDecimals).toString(),
-            s: normalizeDecimalString(finalSize),
+            p: price,
+            s: requestedSz,
             r: true,
-            t: {
-              limit: {
-                tif: tif
-              }
-            }
+            t: { limit: { tif: MARKET_TIF } }
           }
         ]
       })
-      const status = order.response.data.statuses[0]
-      if (typeof status === 'object' && 'error' in status) {
-        onClose()
-        toastSdkError(status.error, 'Close position error', { id: toastId })
-      } else if (typeof status === 'object' && 'filled' in status) {
-        onClose()
-        toast.success('Position Closed Successfully', {
-          id: toastId
-        })
-      } else if (typeof status === 'object' && 'resting' in status) {
-        const resting = status.resting
-        if (resting) {
-          onClose()
-          toast.success('Order Placed Successfully', {
-            id: toastId
-          })
-        }
-      }
     } catch (error) {
-      onClose()
-      toastSdkError(error, 'Error closing position', { id: toastId })
+      resultOrError = error
     }
+    onClose()
+    const outcome = outcomeOf(resultOrError, ['main'])
+    if (!outcome) {
+      toastSdkError(resultOrError, 'Error closing position', { id: toastId })
+      return
+    }
+    reportOrderOutcome({
+      outcome,
+      toastId,
+      requestedSz,
+      assetLabel: splitPerpCoin(position.coin).base,
+      sideLabel: 'Closed',
+      limitPrice: price,
+      isImmediate: true
+    })
   }
 
   return (

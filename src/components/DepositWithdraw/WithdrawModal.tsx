@@ -113,10 +113,18 @@ const WithdrawModal = ({ isOpen, onClose }: WithdrawModalProps) => {
                     {'Available to withdraw:'}
                     <Button
                       variant="link"
-                      onClick={() => setAmount(withdrawable.toString() ?? '0')}
+                      // Floored to cents: the raw sum read 9763.503287470001, and Max
+                      // must never ask for a fraction of a cent more than is there.
+                      onClick={() =>
+                        setAmount((Math.floor(Number(withdrawable) * 100) / 100).toFixed(2))
+                      }
                       className="text-xs h-fit p-0"
                     >
-                      {withdrawable} {'USDC'}
+                      {(Math.floor(Number(withdrawable) * 100) / 100).toLocaleString('en-US', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2
+                      })}{' '}
+                      {'USDC'}
                     </Button>
                   </div>
                 </div>

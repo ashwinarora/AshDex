@@ -25,7 +25,7 @@ export function resolveAssetIndex(
     spotUniverse
   }: {
     isSpot: boolean
-    perpsUniverse?: readonly { name: string }[]
+    perpsUniverse?: readonly { name: string; assetId?: number }[]
     spotUniverse?: readonly { name: string; index: number }[]
   }
 ): number | null {
@@ -42,5 +42,6 @@ export function resolveAssetIndex(
   }
   if (!perpsUniverse) return null
   const idx = perpsUniverse.findIndex((a) => a.name === coin)
-  return idx < 0 ? null : idx
+  // HIP-3 entries carry their own asset id (100000 + dex × 10000 + index).
+  return idx < 0 ? null : (perpsUniverse[idx].assetId ?? idx)
 }

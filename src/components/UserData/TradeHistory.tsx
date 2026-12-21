@@ -1,7 +1,6 @@
 'use client'
 import React, { useState, useEffect, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { useHasTradingAccount, useTradingAccount } from '@/hooks/useTradingAccount'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import {
   useReactTable,
   getCoreRowModel,
@@ -25,13 +24,17 @@ import {
   TableRow
 } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
-import { useHyperliquidStore } from '@/store/HyperliquidStore'
-import { useShallow } from 'zustand/react/shallow'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { useOutcomeCoinLabel } from '@/hooks/useOutcomeMarket'
 import * as hl from '@nktkas/hyperliquid'
+import { useUserFills } from '@/hooks/useUserFills'
+import { useHistoryExport, useHistoryFilters } from './component/HistoryToolbar'
+import { csvName, passesFilters } from '@/utils/historyFilters'
+import { downloadCsv, toCsv } from '@/utils/csv'
+import { explorerTxUrl, hasTxHash } from '@/utils/explorer'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import PerpCoinLabel from '@/components/Trading/PerpCoinLabel'
 
 // type ColumnType = {
 //   key: string
@@ -48,43 +51,68 @@ const columnHelper = createColumnHelper<hl.UserFillsResponse[number]>()
 
 const TradeHistoryTable: React.FC<{ isRTL: boolean }> = ({ isRTL }) => {
   const isConnected = useHasTradingAccount()
-  const { address } = useTradingAccount()
   const { spotKeyToName } = useSpotMeta()
   const outcomeLabel = useOutcomeCoinLabel()
   const [sorting, setSorting] = useState<SortingState>([])
   const [mounted, setMounted] = useState(false)
-  const { sdkInfoClient } = useHyperliquidStore(
-    useShallow((state) => ({
-      sdkInfoClient: state.sdkInfoClient
-    }))
-  )
   const { isTablet, isMobile } = useScreenSize()
   // Use useEffect to set mounted to true after hydration
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  const { data: tradeHistory } = useQuery({
-    queryKey: ['tradeHistory', address],
-    queryFn: async () => {
-      if (!address) return []
-      if (!sdkInfoClient) return []
-      const response = await sdkInfoClient?.userFills({
-        user: address,
-        aggregateByTime: true
-      })
-      return response
-    },
-    enabled: !!address && !!sdkInfoClient,
-    initialData: []
-  })
+  const filters = useHistoryFilters()
+  const { data: allFills } = useUserFills(filters.aggregate)
+  const tradeHistory = useMemo(
+    () => (allFills ?? []).filter((f) => passesFilters(f, filters)),
+    [allFills, filters]
+  )
+  const label = (coin: string) =>
+    coin.startsWith('#')
+      ? outcomeLabel(coin, 'full')
+      : coin.includes('@')
+        ? (spotKeyToName.get(coin) ?? coin)
+        : coin
+  useHistoryExport(() =>
+    downloadCsv(
+      csvName('trade-history'),
+      toCsv(tradeHistory, [
+        { header: 'Time (UTC)', value: (f) => new Date(f.time).toISOString() },
+        { header: 'Market', value: (f) => label(f.coin) },
+        { header: 'Direction', value: (f) => f.dir },
+        { header: 'Side', value: (f) => (f.side === 'B' ? 'Buy' : 'Sell') },
+        { header: 'Price', value: (f) => f.px },
+        { header: 'Size', value: (f) => f.sz },
+        { header: 'Value', value: (f) => (Number(f.px) * Number(f.sz)).toFixed(2) },
+        { header: 'Fee', value: (f) => f.fee },
+        { header: 'Fee token', value: (f) => f.feeToken },
+        { header: 'Closed PnL', value: (f) => f.closedPnl },
+        { header: 'Role', value: (f) => (f.crossed ? 'Taker' : 'Maker') },
+        { header: 'Order ID', value: (f) => f.oid },
+        { header: 'Tx hash', value: (f) => f.hash }
+      ])
+    )
+  )
 
   const columns = useMemo(
     () => [
       columnHelper.accessor('time', {
         id: 'timestamp',
         header: () => 'Time',
-        cell: (info) => formatTimestamp(info.getValue()),
+        // The time links to the fill's transaction in the explorer, as on Hyperliquid.
+        cell: (info) =>
+          hasTxHash(info.row.original.hash) ? (
+            <a
+              href={explorerTxUrl(info.row.original.hash)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-primary underline-offset-2 hover:underline"
+            >
+              {formatTimestamp(info.getValue())}
+            </a>
+          ) : (
+            formatTimestamp(info.getValue())
+          ),
         enableSorting: false,
         meta: { label: 'Time' }
       }),
@@ -99,7 +127,7 @@ const TradeHistoryTable: React.FC<{ isRTL: boolean }> = ({ isRTL }) => {
           if (coinName.includes('@')) {
             return spotKeyToName.get(coinName)
           }
-          return coinName
+          return <PerpCoinLabel coin={coinName} />
         },
         enableSorting: false,
         meta: { label: 'Coin' }

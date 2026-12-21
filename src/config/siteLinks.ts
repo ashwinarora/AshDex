@@ -13,8 +13,16 @@ export const siteLinks = {
    */
   hlTools: { normal: 'https://hltools.tech', showcase: 'https://showcase.hltools.tech' },
   /** Footer credit "Built with ♥ by Ashwin Arora" (`FooterCompact`). */
-  author: { normal: 'https://ashwinarora.com', showcase: 'https://showcase.ashwinarora.com' }
+  author: { normal: 'https://ashwinarora.com', showcase: 'https://showcase.ashwinarora.com' },
+  /** AshDex itself, as named on the Share PnL card and in its post (`SharePnlModal`). */
+  ashdex: { normal: 'https://ashdex.app', showcase: 'https://showcase.ashdex.app' }
 } as const
+
+/**
+ * X's compose page, for "Share on X" on the Share PnL card. Normal mode only: a no-contact build
+ * gets '' and shows no such button, so its bundle holds no x.com link.
+ */
+export const xPostUrl = 'https://x.com/intent/post'
 
 /** `NO_CONTACT=true` is no-contact mode. Unset, or any other value, is the normal site. */
 export const isNoContact = (value: string | undefined): boolean => value === 'true'
@@ -34,7 +42,9 @@ export const noContactBuildEnv = (value: string | undefined): Record<string, str
     return {
       NEXT_PUBLIC_NO_CONTACT: 'false',
       NEXT_PUBLIC_HLTOOLS_PROMO_URL: siteLinks.hlTools.normal,
-      NEXT_PUBLIC_AUTHOR_URL: siteLinks.author.normal
+      NEXT_PUBLIC_AUTHOR_URL: siteLinks.author.normal,
+      NEXT_PUBLIC_SHARE_URL: siteLinks.ashdex.normal,
+      NEXT_PUBLIC_X_POST_URL: xPostUrl
     }
   }
 
@@ -42,6 +52,8 @@ export const noContactBuildEnv = (value: string | undefined): Record<string, str
     NEXT_PUBLIC_NO_CONTACT: 'true',
     NEXT_PUBLIC_HLTOOLS_PROMO_URL: siteLinks.hlTools.showcase,
     NEXT_PUBLIC_AUTHOR_URL: siteLinks.author.showcase,
+    NEXT_PUBLIC_SHARE_URL: siteLinks.ashdex.showcase,
+    NEXT_PUBLIC_X_POST_URL: '',
     // Treasury links and the handoff target: production's value (hltools.tech) is copied in.
     NEXT_PUBLIC_HLTOOLS_URL: siteLinks.hlTools.showcase,
     NEXT_PUBLIC_MAINNET_APP_URL: '',

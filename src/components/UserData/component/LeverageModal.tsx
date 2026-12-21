@@ -48,6 +48,18 @@ const LeverageModal = ({ isOpen, onClose, asset }: LeverageModalProps) => {
   }, [perpsMeta, asset])
 
   const [leverage, setLeverage] = useState<number>(asset?.leverage.value ?? 1)
+  const isCross = asset?.leverage.type !== 'isolated'
+  const onlyIsolated = useMemo(() => {
+    if (!perpsMeta || !asset) return false
+    const meta = perpsMeta.universe[getPerpsUniverseIndex(perpsMeta.universe, asset.coin)] as
+      | { onlyIsolated?: boolean; marginMode?: string }
+      | undefined
+    return (
+      !!meta?.onlyIsolated ||
+      meta?.marginMode === 'strictIsolated' ||
+      meta?.marginMode === 'noCross'
+    )
+  }, [perpsMeta, asset])
 
   // BUG-L3: `useState` only reads the initial value on mount. When the modal
   // opens from a position row the `asset` prop can still be loading, so the
@@ -57,7 +69,7 @@ const LeverageModal = ({ isOpen, onClose, asset }: LeverageModalProps) => {
     if (asset && typeof asset.leverage.value === 'number') {
       setLeverage(asset.leverage.value)
     }
-  }, [asset?.coin, asset?.leverage.value, isOpen])
+  }, [asset?.coin, asset?.leverage.value, asset?.leverage.type, isOpen])
 
   const marks = useMemo(() => [...getLeverageTicks(maxLeverage, 3)], [maxLeverage])
 
@@ -68,15 +80,19 @@ const LeverageModal = ({ isOpen, onClose, asset }: LeverageModalProps) => {
       if (!sdkL1ActionClient) return
       if (!perpsMeta) return
       const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, asset.coin)
+      const assetId = perpsMeta.universe[assetIndex]?.assetId ?? assetIndex
       await sdkL1ActionClient.updateLeverage({
-        asset: assetIndex,
+        asset: assetId,
         isCross: asset.leverage.type === 'cross',
         leverage: leverage
       })
       onClose()
-      toast.success('Leverage updated successfully', {
-        id: toastId
-      })
+      toast.success(
+        `${asset.leverage.type === 'cross' ? 'Cross' : 'Isolated'} ${leverage}x set for ${asset.coin}`,
+        {
+          id: toastId
+        }
+      )
     } catch (error) {
       onClose()
       toastSdkError(error, 'Error updating leverage', { id: toastId })
@@ -87,13 +103,34 @@ const LeverageModal = ({ isOpen, onClose, asset }: LeverageModalProps) => {
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="flex flex-col gap-4" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>{'Adjust Leverage'}</DialogTitle>
+          <DialogTitle>{'Leverage & Margin Mode'}</DialogTitle>
           <DialogDescription className={cn(isRTL && 'text-end')}>
             {'Control the leverage used for'} {asset?.coin} {'positions. The maximum leverage is'}{' '}
             {maxLeverage}x. {'Max position size decreases the higher your leverage.'}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
+          <ToggleGroup
+            type="single"
+            size="sm"
+            className="w-full bg-white/10"
+            value={isCross && !onlyIsolated ? 'cross' : 'isolated'}
+            data-testid="margin-mode-toggle"
+          >
+            {/* Hyperliquid rejects margin-mode changes while a position is open,
+                and this modal is opened from an open position. */}
+            <ToggleGroupItem value="cross" className="flex-1 text-xs" disabled>
+              {'Cross'}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="isolated" className="flex-1 text-xs" disabled>
+              {'Isolated'}
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <p className="text-[11px] text-white/60">
+            {onlyIsolated
+              ? 'This market only supports isolated margin.'
+              : 'Margin mode can only be changed while you have no open position in this market.'}
+          </p>
           <div className={cn('flex items-center justify-between', isRTL && 'flex-row-reverse')}>
             <p
               className={cn('text-xs font-medium transition-colors duration-150', 'text-white/70')}
@@ -109,9 +146,13 @@ const LeverageModal = ({ isOpen, onClose, asset }: LeverageModalProps) => {
                 <IconMinus className="size-4" />
               </Button>
               <Input
+                aria-label="Leverage"
                 className={cn('w-16 text-white')}
                 value={leverage}
-                onChange={(e) => setLeverage(Number(e.target.value))}
+                onChange={(e) => {
+                  const n = Math.round(Number(e.target.value))
+                  if (Number.isFinite(n)) setLeverage(Math.min(Math.max(n, 1), maxLeverage))
+                }}
               />
               <Button
                 onClick={() => setLeverage((prev) => Math.min(prev + 1, maxLeverage))}
