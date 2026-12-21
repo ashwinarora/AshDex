@@ -3,7 +3,7 @@ import {
   buildModifiedOrder,
   isEditableOrder,
   isEditableOrderType,
-  sendsAlwaysPlace,
+  editCrossesBook,
   triggerKindOf,
   validateModifiedOrder,
   type EditableOrder
@@ -160,28 +160,29 @@ describe('isEditableOrder', () => {
   })
 })
 
-describe('sendsAlwaysPlace', () => {
+describe('editCrossesBook', () => {
   const rules = { kind: 'perp' as const, szDecimals: 5 }
-  it('never for limits, even one that crosses: a fill meanwhile must not be doubled', () => {
-    const wire = buildModifiedOrder({ order: limit, assetId: 0, rules, edits: { price: 1e9 } })
-    expect(sendsAlwaysPlace(wire)).toBe(false)
+  const at = (price: number) =>
+    buildModifiedOrder({ order: limit, assetId: 0, rules, edits: { price } })
+  it('flags a limit buy edited to at or above the mid', () => {
+    expect(editCrossesBook(at(44_000), 44_300)).toBe(false)
+    expect(editCrossesBook(at(44_300), 44_300)).toBe(true)
+    expect(editCrossesBook(at(46_000), 44_300)).toBe(true)
   })
-  it('only for reduce-only triggers, which cannot add to a position', () => {
-    const stop: EditableOrder = {
-      ...limit,
-      orderType: 'Stop Market',
-      isTrigger: true,
-      triggerPx: '70000',
-      tif: null
-    }
-    const build = (reduceOnly: boolean) =>
-      buildModifiedOrder({
-        order: { ...stop, reduceOnly },
-        assetId: 0,
-        rules,
-        edits: { triggerPx: 69000 }
-      })
-    expect(sendsAlwaysPlace(build(true))).toBe(true)
-    expect(sendsAlwaysPlace(build(false))).toBe(false)
+  it('flags a limit sell edited to at or below the mid', () => {
+    const sell = (price: number) =>
+      buildModifiedOrder({ order: { ...limit, side: 'A' }, assetId: 0, rules, edits: { price } })
+    expect(editCrossesBook(sell(45_000), 44_300)).toBe(false)
+    expect(editCrossesBook(sell(43_000), 44_300)).toBe(true)
+  })
+  it('never for triggers, or without a mid', () => {
+    const stop = buildModifiedOrder({
+      order: { ...limit, orderType: 'Stop Market', isTrigger: true, triggerPx: '50000', tif: null },
+      assetId: 0,
+      rules,
+      edits: { triggerPx: 51_000 }
+    })
+    expect(editCrossesBook(stop, 44_300)).toBe(false)
+    expect(editCrossesBook(at(46_000), 0)).toBe(false)
   })
 })

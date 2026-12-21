@@ -47,11 +47,17 @@ export const isEditableOrder = (order: { orderType: string; isPositionTpsl: bool
   !order.isPositionTpsl && isEditableOrderType(order.orderType)
 
 /**
- * `a: true` ("always place") places the new order even when the cancel half of
- * `modify` fails, e.g. because the order filled meanwhile. That would double a
- * position, so it is only sent for reduce-only triggers, which can't add to one.
+ * Whether an edited limit would trade on arrival. `modify` can't carry such an
+ * edit safely (live testnet): without `a` the replacement is post-only, so the
+ * exchange cancels the order and refuses the new one; with `a: true` it places
+ * the new order even when the old one has already filled, doubling the fill.
+ * Crossing edits therefore cancel first and place only once that succeeded.
  */
-export const sendsAlwaysPlace = (wire: WireOrder) => 'trigger' in wire.t && wire.r
+export const editCrossesBook = (wire: WireOrder, midPx: number) => {
+  if ('trigger' in wire.t || !(midPx > 0)) return false
+  const px = Number(wire.p)
+  return wire.b ? px >= midPx : px <= midPx
+}
 
 export const triggerKindOf = (orderType: string): TriggerKind =>
   /take profit/i.test(orderType) ? 'tp' : 'sl'

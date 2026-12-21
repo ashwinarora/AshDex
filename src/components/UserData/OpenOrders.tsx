@@ -227,7 +227,10 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
         client: sdkL1ActionClient,
         order: row,
         market,
-        edits
+        edits,
+        // Read at submit time: depending on live mids here would rebuild the
+        // columns every tick and remount (and so close) an open edit box.
+        midPx: Number(useHyperliquidStore.getState().allMids[row.assetKey])
       })
     },
     [orderMarket, sdkL1ActionClient]

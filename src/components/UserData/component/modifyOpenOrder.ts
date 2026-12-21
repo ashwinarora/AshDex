@@ -3,30 +3,37 @@ import { toast } from 'sonner'
 import { toastSdkError } from '@/lib/toastSdkError'
 import {
   buildModifiedOrder,
-  sendsAlwaysPlace,
+  editCrossesBook,
   validateModifiedOrder,
   type EditableOrder
 } from '@/utils/orders/modify'
+import { orderStatusesOf, parseLegStatus } from '@/utils/orders/results'
 import type { OrderMarket } from '@/hooks/useOrderMarket'
 
 /**
- * Edit a resting order in place via `modify`.
+ * Edit a resting order.
  *
- * `a: true` ("always place") is only sent for reduce-only triggers (see
- * `sendsAlwaysPlace`). Without it, a cancel that fails because the order
- * filled meanwhile also drops the replacement, so an edit can never double a
- * position.
+ * Normally one `modify`, never with `a: true`: that would place the new order
+ * even if the old one filled meanwhile, while without it a filled or cancelled
+ * order is refused ("Cannot modify canceled or filled order").
+ *
+ * A limit edited across the book can't go through `modify` (its replacement is
+ * post-only, so the exchange would cancel the order and refuse the new one).
+ * It is cancelled first, and the new order is placed only once that succeeded,
+ * which proves the old one hadn't filled.
  */
 export async function modifyOpenOrder({
   client,
   order,
   market,
-  edits
+  edits,
+  midPx
 }: {
   client: ExchangeClient | null
   order: EditableOrder
   market: OrderMarket
   edits: { price?: number; size?: number; triggerPx?: number }
+  midPx: number
 }): Promise<boolean> {
   if (!client) return false
   const wire = buildModifiedOrder({ order, assetId: market.assetId, rules: market.rules, edits })
@@ -35,11 +42,42 @@ export async function modifyOpenOrder({
     toast.error(problem)
     return false
   }
-  const alwaysPlace = sendsAlwaysPlace(wire)
 
   const toastId = toast.loading('Updating order...')
+  if (editCrossesBook(wire, midPx)) {
+    try {
+      await client.cancel({ cancels: [{ a: wire.a, o: order.oid }] })
+    } catch (error) {
+      toastSdkError(error, 'Order not changed (it may have filled meanwhile)', { id: toastId })
+      return false
+    }
+    // The cloid stays with the cancelled order; the new one goes without it.
+    const { a, b, p, s, r, t } = wire
+    let resultOrError: unknown
+    try {
+      resultOrError = await client.order({ grouping: 'na', orders: [{ a, b, p, s, r, t }] })
+    } catch (error) {
+      resultOrError = error
+    }
+    const status = parseLegStatus(orderStatusesOf(resultOrError)?.[0])
+    if (status.kind === 'filled') {
+      toast.success(`Order filled · ${status.totalSz} @ ${status.avgPx}`, { id: toastId })
+      return true
+    }
+    if (status.kind === 'resting') {
+      toast.success(`Order updated · ${wire.s} @ ${wire.p}`, { id: toastId })
+      return true
+    }
+    toastSdkError(
+      status.kind === 'error' ? status.message : resultOrError,
+      'The old order was cancelled, but the new one was not placed',
+      { id: toastId }
+    )
+    return false
+  }
+
   try {
-    await client.modify({ oid: order.oid, order: wire, ...(alwaysPlace ? { a: true } : {}) })
+    await client.modify({ oid: order.oid, order: wire })
     const what =
       edits.triggerPx !== undefined
         ? `trigger ${wire.t && 'trigger' in wire.t ? wire.t.trigger.triggerPx : ''}`

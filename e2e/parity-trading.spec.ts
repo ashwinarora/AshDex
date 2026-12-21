@@ -288,6 +288,30 @@ test.describe('Editing open orders', () => {
     expect(action).not.toHaveProperty('a')
   })
 
+  test('a price edit that crosses the book cancels first, then places the new order', async ({
+    page
+  }) => {
+    await openConnected(page)
+    await page.getByRole('radio', { name: /Open Orders/ }).click()
+    await page.getByTestId('edit-price-77').click()
+    const input = page.getByTestId('edit-price-77-input')
+    // Mid is ~79,487: a buy at 85,000 trades on arrival.
+    await input.fill('85000')
+    const sent: string[] = []
+    page.on('request', (r) => {
+      if (/\/exchange$/.test(r.url())) sent.push((r.postDataJSON() as ExchangeBody).action.type)
+    })
+    const placed = exchangeRequest(page, 'order')
+    await input.press('Enter')
+    const { action } = bodyOf(await placed)
+    // modify can't carry it: without `a` the exchange cancels and refuses the
+    // (post-only) replacement; with `a` it places even if the order filled meanwhile.
+    expect(sent).toEqual(['cancel', 'order'])
+    expect(action.orders).toMatchObject([
+      { a: 3, b: true, p: '85000', s: '0.001', r: false, t: { limit: { tif: 'Gtc' } } }
+    ])
+  })
+
   test('a size edit below $10 is refused before anything is sent', async ({ page }) => {
     await openConnected(page)
     await page.getByRole('radio', { name: /Open Orders/ }).click()
