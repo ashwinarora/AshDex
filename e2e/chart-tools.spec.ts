@@ -206,3 +206,42 @@ test.describe('Chart tools', () => {
     })
   })
 })
+
+test.describe('time zone label', () => {
+  // The server renders in its own zone (UTC on Railway). Newfoundland is never
+  // the server's zone, so a label computed during render would mismatch.
+  test.use({ timezoneId: 'America/St_Johns' })
+  test('a viewer in another time zone than the server hydrates cleanly', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+    await openChart(page)
+    await expect(page.getByTestId('chart-timezone')).toHaveText('UTC-3:30')
+    expect(errors.filter((e) => /hydrat|#418|#423|#425/i.test(e))).toEqual([])
+  })
+
+  test('saved chart settings (UTC, line, RSI) hydrate cleanly too', async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        'chart-tools',
+        JSON.stringify({
+          state: {
+            view: 'chart',
+            chartType: 'line',
+            indicators: [{ id: 'rsi-1', type: 'rsi', period: 14 }],
+            scale: 'log',
+            timezone: 'utc',
+            drawings: {}
+          },
+          version: 0
+        })
+      )
+    )
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+    await openChart(page)
+    await expect(page.getByTestId('chart-timezone')).toHaveText('UTC')
+    expect(errors.filter((e) => /hydrat|#418|#423|#425/i.test(e))).toEqual([])
+  })
+})

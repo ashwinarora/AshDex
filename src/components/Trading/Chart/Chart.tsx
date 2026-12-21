@@ -168,6 +168,10 @@ const PriceChart = ({ selectedAsset, selectedInterval }: Props) => {
       drawings: s.drawings[selectedAsset]
     }))
   )
+  // The viewer's zone is unknown on the server (UTC on Railway), so the label is
+  // filled in after mount; rendering it directly broke hydration (#418).
+  const [zoneLabel, setZoneLabel] = useState('')
+  useEffect(() => setZoneLabel(localZoneLabel()), [])
   const { showFillsOnChart, showPositionPnlOnChart } = useSettingsStore(
     useShallow((s) => ({
       showFillsOnChart: s.showFillsOnChart,
@@ -1152,7 +1156,7 @@ const PriceChart = ({ selectedAsset, selectedInterval }: Props) => {
             useChartToolsStore.getState().setTimezone(timezone === 'utc' ? 'local' : 'utc')
           }
         >
-          {timezone === 'utc' ? 'UTC' : localZoneLabel()}
+          {timezone === 'utc' ? 'UTC' : zoneLabel}
         </button>
       </div>
     </div>
