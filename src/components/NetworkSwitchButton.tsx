@@ -27,7 +27,8 @@ const NetworkSwitchButton: FC = () => {
     >
       <a href={href} data-testid="network-switch-button" title={`Switch to ${label}`}>
         <IconArrowsExchange className="size-4" />
-        {label}
+        {/* Icon only on phones, where the header row has no room to spare. */}
+        <span className="max-sm:sr-only">{label}</span>
       </a>
     </Button>
   )

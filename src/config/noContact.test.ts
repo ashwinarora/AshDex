@@ -27,7 +27,18 @@ describe('NO_CONTACT', () => {
 
 describe('HLTOOLS_URL', () => {
   it('is the URL the build selected', async () => {
-    const { HLTOOLS_URL } = await load({ NEXT_PUBLIC_HLTOOLS_URL: 'https://showcase.hltools.tech' })
+    const { HLTOOLS_URL } = await load({
+      NEXT_PUBLIC_HLTOOLS_PROMO_URL: 'https://showcase.hltools.tech'
+    })
     expect(HLTOOLS_URL).toBe('https://showcase.hltools.tech')
+  })
+})
+
+describe('AUTHOR_URL', () => {
+  it('is the URL the build selected', async () => {
+    const { AUTHOR_URL } = await load({
+      NEXT_PUBLIC_AUTHOR_URL: 'https://showcase.ashwinarora.com'
+    })
+    expect(AUTHOR_URL).toBe('https://showcase.ashwinarora.com')
   })
 })

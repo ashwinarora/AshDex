@@ -300,6 +300,7 @@ async function check(network) {
         // variables, so the build must drop these even when they are present.
         NEXT_PUBLIC_MAINNET_APP_URL: 'https://ashdex.app',
         NEXT_PUBLIC_TESTNET_APP_URL: 'https://testnet.ashdex.app',
+        NEXT_PUBLIC_HLTOOLS_URL: 'https://hltools.tech',
         // Public placeholders, used only when the real values are not in the environment.
         NEXT_PUBLIC_WALLET_CONNECT_ID: process.env.NEXT_PUBLIC_WALLET_CONNECT_ID || '0'.repeat(32),
         NEXT_PUBLIC_BUILDER_RECEIVER_ADDRESS:

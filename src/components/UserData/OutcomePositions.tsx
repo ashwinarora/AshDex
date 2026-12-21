@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import { useShallow } from 'zustand/react/shallow'
 import { IconChartBar } from '@tabler/icons-react'
 import WalletNotConnected from '@/components/ConnectWalletModal/DisconnectedWalletState'
@@ -35,11 +35,11 @@ const pnlClass = (v: number | null) =>
 
 /** Outcome share holdings (from `+enc` spot balances) shown as positions. */
 const OutcomePositions = ({ isRTL }: { isRTL: boolean }) => {
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const [mounted, setMounted] = useState(false)
   const { positions, remnants, isReady } = useOutcomePositions()
   const { isAgentApproved, currentFeeApproval, openModal: openAgentModal } = useAgentApproval()
-  const { getAdjustedBuilderFee } = useUserFee()
+  const { getOrderBuilder } = useUserFee()
   const { sdkL1ActionClient, pushNewOpenOrders } = useHyperliquidStore(
     useShallow((s) => ({
       sdkL1ActionClient: s.sdkL1ActionClient,
@@ -80,7 +80,7 @@ const OutcomePositions = ({ isRTL }: { isRTL: boolean }) => {
             tif: 'Ioc'
           }
         ],
-        adjustedBuilderFee: getAdjustedBuilderFee(true),
+        builder: getOrderBuilder(true, { omitZeroFee: true }),
         pushNewOpenOrders
       })
     } finally {

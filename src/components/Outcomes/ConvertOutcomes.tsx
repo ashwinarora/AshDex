@@ -1,6 +1,6 @@
 'use client'
 import { useMemo, useState } from 'react'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import { toast } from 'sonner'
 import { useShallow } from 'zustand/react/shallow'
 import { Button } from '@/components/ui/button'
@@ -42,7 +42,7 @@ const ConvertOutcomes = ({
   outcome: ResolvedOutcome
   resolved: ResolvedOutcomeMeta
 }) => {
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const { openConnectWalletModal } = useWalletModal()
   const { isAgentApproved, currentFeeApproval, openModal: openAgentModal } = useAgentApproval()
   const { sdkL1ActionClient, spotState } = useHyperliquidStore(

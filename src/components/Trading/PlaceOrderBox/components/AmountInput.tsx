@@ -89,9 +89,10 @@ const AmountInput = ({
     if (!existingPosition) return 0
     if (Number(existingPosition.position.szi) > 0 && isBuy) return 0
     if (Number(existingPosition.position.szi) < 0 && !isBuy) return 0
-    const priceQuotient = parseFloat(limitPrice) / Number(existingPosition.position.entryPx)
-    const maxAllowedUsd = Number(existingPosition.position.positionValue) * priceQuotient
-    return maxAllowedUsd
+    // The whole position at this order's price. (positionValue is at mark, so
+    // scaling it by price/entry fell short of the size whenever the position
+    // was at a loss, and a full close showed as over 100%.)
+    return Math.abs(Number(existingPosition.position.szi)) * parseFloat(limitPrice)
   }, [isReduceOnly, clearingHouseState, selectedAsset, isBuy, limitPrice, leverage, withdrawable])
 
   useEffect(() => {

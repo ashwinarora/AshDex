@@ -147,8 +147,8 @@ const LimitOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
             // OrderButton's own guard disables submit.
             const isReducingSide = (szi > 0 && !isBuy) || (szi < 0 && isBuy)
             if (isReducingSide) {
-              const priceQuotient = price / Number(existingPosition.position.entryPx || 1)
-              maxAllowedUsd = Number(existingPosition.position.positionValue || 0) * priceQuotient
+              // The whole position at this price (positionValue is at mark).
+              maxAllowedUsd = Math.abs(szi) * price
             }
           }
         }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
+import { usePathname } from 'next/navigation'
 import step1 from '@/assets/images/onboarding/step1.png'
 import step2 from '@/assets/images/onboarding/step2.png'
 import step3 from '@/assets/images/onboarding/step3.png'
@@ -11,6 +12,7 @@ import arrowrightlineicon from '@/assets/images/arrowrightline_icon.svg'
 import { toast } from 'sonner'
 
 export default function OnboardingModal() {
+  const pathname = usePathname()
   const [step, setStep] = useState(0)
   const [isOnboarded, setIsOnboarded] = useState(false)
   const [isClient, setIsClient] = useState(false)
@@ -102,7 +104,9 @@ export default function OnboardingModal() {
     }
   }, [])
 
-  if (!isClient) {
+  // Treasury setup is a task page, often opened straight from hl-tools with a
+  // trading key: no welcome tour over it.
+  if (!isClient || pathname?.startsWith('/treasury')) {
     return null
   }
 

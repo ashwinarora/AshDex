@@ -1,6 +1,6 @@
 'use client'
 import { useMemo, useState, useEffect, useCallback } from 'react'
-import { useConnection } from 'wagmi'
+import { useHasTradingAccount } from '@/hooks/useTradingAccount'
 import useIsSpot from '@/hooks/useIsSpot'
 import {
   createColumnHelper,
@@ -50,7 +50,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 type FrontendOrderWithAssetKey = FrontendOpenOrdersResponse[number] & { assetKey: string }
 
 const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
-  const { isConnected } = useConnection()
+  const isConnected = useHasTradingAccount()
   const { sdkL1ActionClient, openOrders, perpsMeta, agentWallet } = useHyperliquidStore(
     useShallow((state) => ({
       sdkL1ActionClient: state.sdkL1ActionClient,

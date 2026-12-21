@@ -12,4 +12,7 @@
 export const NO_CONTACT = process.env.NEXT_PUBLIC_NO_CONTACT === 'true'
 
 /** hl-tools, on the deployment that matches this one (see `siteLinks.ts`). */
-export const HLTOOLS_URL = process.env.NEXT_PUBLIC_HLTOOLS_URL as string
+export const HLTOOLS_URL = process.env.NEXT_PUBLIC_HLTOOLS_PROMO_URL as string
+
+/** My site, for the footer credit, on the deployment that matches this one. */
+export const AUTHOR_URL = process.env.NEXT_PUBLIC_AUTHOR_URL as string

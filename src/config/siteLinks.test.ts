@@ -20,7 +20,8 @@ describe('noContactBuildEnv', () => {
   it('links to the normal hl-tools site and leaves the sibling URLs alone in normal mode', () => {
     expect(noContactBuildEnv(undefined)).toEqual({
       NEXT_PUBLIC_NO_CONTACT: 'false',
-      NEXT_PUBLIC_HLTOOLS_URL: 'https://hltools.tech'
+      NEXT_PUBLIC_HLTOOLS_PROMO_URL: 'https://hltools.tech',
+      NEXT_PUBLIC_AUTHOR_URL: 'https://ashwinarora.com'
     })
     expect(noContactBuildEnv('false')).toEqual(noContactBuildEnv(undefined))
   })
@@ -28,7 +29,18 @@ describe('noContactBuildEnv', () => {
   it('links to the showcase hl-tools site in no-contact mode', () => {
     const env = noContactBuildEnv('true')
     expect(env.NEXT_PUBLIC_NO_CONTACT).toBe('true')
+    expect(env.NEXT_PUBLIC_HLTOOLS_PROMO_URL).toBe('https://showcase.hltools.tech')
     expect(env.NEXT_PUBLIC_HLTOOLS_URL).toBe('https://showcase.hltools.tech')
+  })
+
+  it('links the footer credit to the showcase portfolio in no-contact mode', () => {
+    expect(noContactBuildEnv('true').NEXT_PUBLIC_AUTHOR_URL).toBe(
+      'https://showcase.ashwinarora.com'
+    )
+  })
+
+  it('leaves the treasury hl-tools URL to the environment in normal mode', () => {
+    expect(noContactBuildEnv(undefined)).not.toHaveProperty('NEXT_PUBLIC_HLTOOLS_URL')
   })
 
   it('blanks the sibling deployment URLs in no-contact mode', () => {
