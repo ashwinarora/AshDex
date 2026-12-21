@@ -7,6 +7,7 @@ import {
   fillMarkers,
   formatPnl,
   orderLineSpec,
+  rectFromCorners,
   snapToBar
 } from './chartModel'
 
@@ -170,5 +171,18 @@ describe('extendLine / measureLabel', () => {
     expect(measureLabel({ time: 0, price: 2 }, { time: 600, price: 1.9 }, 2)).toBe(
       'Δ -0.10000 (-5.00%) · 2 bars · 10m'
     )
+  })
+})
+
+describe('rectFromCorners', () => {
+  it('spans the two corners whichever way they were clicked', () => {
+    const box = { x: 10, y: 20, width: 30, height: 40 }
+    expect(rectFromCorners({ x: 10, y: 20 }, { x: 40, y: 60 })).toEqual(box)
+    expect(rectFromCorners({ x: 40, y: 60 }, { x: 10, y: 20 })).toEqual(box)
+    expect(rectFromCorners({ x: 40, y: 20 }, { x: 10, y: 60 })).toEqual(box)
+  })
+  it('is null when a corner has no coordinate', () => {
+    expect(rectFromCorners({ x: null, y: 20 }, { x: 40, y: 60 })).toBeNull()
+    expect(rectFromCorners({ x: 10, y: 20 }, { x: 40, y: null })).toBeNull()
   })
 })

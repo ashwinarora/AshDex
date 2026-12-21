@@ -97,6 +97,20 @@ export function snapToBar(barTimes: number[], t: number): number | null {
   return barTimes[Math.max(0, i)]
 }
 
+/** The box between two corners, whichever way they were clicked; null if a corner is off the chart. */
+export function rectFromCorners(
+  a: { x: number | null; y: number | null },
+  b: { x: number | null; y: number | null }
+): { x: number; y: number; width: number; height: number } | null {
+  if (a.x === null || a.y === null || b.x === null || b.y === null) return null
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(b.x - a.x),
+    height: Math.abs(b.y - a.y)
+  }
+}
+
 /** Signed PnL as "+$1.23" / "-$0.50". */
 export function formatPnl(pnl: number): string {
   const abs = Math.abs(pnl)

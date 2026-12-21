@@ -15,6 +15,7 @@ import {
   IconLine,
   IconMathFunction,
   IconMinus,
+  IconRectangle,
   IconRuler,
   IconTrash,
   IconX
@@ -199,6 +200,15 @@ const ChartToolbar = ({ coin }: { coin: string }) => {
               onClick={() => s.setTool(s.tool === 'ray' ? 'none' : 'ray')}
             >
               <IconArrowUpRight className="size-4" />
+            </button>
+            <button
+              type="button"
+              className={cn(btn, s.tool === 'rect' && 'text-primary bg-white/10')}
+              title="Rectangle: click two opposite corners"
+              data-testid="draw-rect"
+              onClick={() => s.setTool(s.tool === 'rect' ? 'none' : 'rect')}
+            >
+              <IconRectangle className="size-4" />
             </button>
             <button
               type="button"

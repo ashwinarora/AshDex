@@ -8,12 +8,12 @@ export type Drawing =
   | { id: string; kind: 'hline'; price: number }
   | {
       id: string
-      /** A ray runs through `to` on to the latest bar. */
-      kind: 'trend' | 'ray'
+      /** A ray runs through `to` on to the latest bar; a rect spans both corners. */
+      kind: 'trend' | 'ray' | 'rect'
       from: { time: number; price: number }
       to: { time: number; price: number }
     }
-export type DrawTool = 'none' | 'hline' | 'trend' | 'ray' | 'measure'
+export type DrawTool = 'none' | 'hline' | 'trend' | 'ray' | 'rect' | 'measure'
 
 export const INDICATOR_LABELS: Record<IndicatorType, string> = {
   sma: 'Moving Average',
