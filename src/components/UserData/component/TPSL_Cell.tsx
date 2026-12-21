@@ -249,7 +249,9 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
       }
     }
     const orders: OrderData[] = []
-    const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, tpslAsset.coin)
+    const universeIndex = getPerpsUniverseIndex(perpsMeta.universe, tpslAsset.coin)
+    // Exchange asset id (differs from the universe index for HIP-3 markets).
+    const assetIndex = perpsMeta.universe[universeIndex]?.assetId ?? universeIndex
     const isBuyPosition = Number(tpslAsset.szi) > 0
     if (tpTriggerPrice) {
       const multiplier = isBuyPosition ? 0.92 : 1.08
@@ -258,12 +260,12 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
       const formattedTriggerPrice = getFormattedPrice({
         price: Number(tpTriggerPrice),
         isSpot: false,
-        szDecimals: perpsMeta.universe[assetIndex].szDecimals
+        szDecimals: perpsMeta.universe[universeIndex].szDecimals
       })
       const formattedPrice = getFormattedPrice({
         price: Number(price),
         isSpot: false,
-        szDecimals: perpsMeta.universe[assetIndex].szDecimals
+        szDecimals: perpsMeta.universe[universeIndex].szDecimals
       })
       orders.push({
         assetIndex,
@@ -287,12 +289,12 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
       const formattedSlTriggerPrice = getFormattedPrice({
         price: Number(slTriggerPrice),
         isSpot: false,
-        szDecimals: perpsMeta.universe[assetIndex].szDecimals
+        szDecimals: perpsMeta.universe[universeIndex].szDecimals
       })
       const formattedPrice = getFormattedPrice({
         price: Number(price),
         isSpot: false,
-        szDecimals: perpsMeta.universe[assetIndex].szDecimals
+        szDecimals: perpsMeta.universe[universeIndex].szDecimals
       })
       orders.push({
         assetIndex,
@@ -405,6 +407,7 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
             </div>
             <div className={cn('flex items-center gap-2 w-full', isRTL && 'flex-row-reverse')}>
               <Input
+                aria-label="Take-profit price"
                 value={tpTriggerPrice}
                 onChange={(e) => handleTpPriceChange(e.target.value)}
                 type="number"
@@ -413,6 +416,7 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
                 placeholder="0.00"
               />
               <Input
+                aria-label={tpMode === '%' ? 'Take-profit percent' : 'Take-profit amount in USD'}
                 value={tpMode === '%' ? tpPercent : tpValue}
                 onChange={(e) => handleTpValueChange(e.target.value)}
                 type="number"
@@ -455,11 +459,12 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
                   isRTL && 'text-end'
                 )}
               >
-                {'SL Value'}
+                {'SL Price'}
               </span>
             </div>
             <div className={cn('flex items-center gap-2 w-full', isRTL && 'flex-row-reverse')}>
               <Input
+                aria-label="Stop-loss price"
                 value={slTriggerPrice}
                 onChange={(e) => handleSlPriceChange(e.target.value)}
                 type="number"
@@ -468,6 +473,7 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
                 placeholder="0.00"
               />
               <Input
+                aria-label={slMode === '%' ? 'Stop-loss percent' : 'Stop-loss amount in USD'}
                 value={slMode === '%' ? slPercent : slValue}
                 onChange={(e) => handleSlValueChange(e.target.value)}
                 type="number"
@@ -526,6 +532,7 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
               className="w-full"
             />
             <Input
+              aria-label="Amount to protect"
               value={amount.toLocaleString()}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"

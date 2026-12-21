@@ -101,6 +101,9 @@ const EstablishConnectionModal = () => {
                 maxFeeRate: BUILDER_FEE
               })
               await refetchCurrentFeeApproval()
+              // Close once both approvals are in, as the agent path does (the
+              // fee-only path left an empty dialog open).
+              setIsApproving(true)
               toast.success('Fee approved successfully', {
                 id: toastId
               })
@@ -129,11 +132,13 @@ const EstablishConnectionModal = () => {
           </DialogHeader>
           <DialogDescription>
             {
-              // R1-UX2: the old copy talked about "deposits", but these two
-              // signatures approve the agent wallet and the builder fee —
-              // trading enablement, not deposits. New copy matches what the
-              // Rabby popup actually shows.
-              'Enable one-click trading. Sign twice to approve your agent wallet and set the builder fee. No gas required.'
+              // R1-UX2: these signatures approve the agent wallet and the builder
+              // fee — trading enablement, not deposits. Say how many are left.
+              !isAgentApproved
+                ? 'Enable one-click trading. Sign twice to approve your agent wallet and set the builder fee. No gas required.'
+                : currentFeeApproval === 0
+                  ? 'One signature left: approve the AshDex builder fee to trade here. No gas required.'
+                  : 'Trading is enabled.'
             }
           </DialogDescription>
           {getButton()}

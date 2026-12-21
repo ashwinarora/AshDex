@@ -230,7 +230,8 @@ const Twap = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
         })
       } else if (perpsMeta) {
         const idx = getPerpsUniverseIndex(perpsMeta.universe, selectedAsset)
-        assetIndex = idx >= 0 ? idx : null
+        // Exchange asset id: HIP-3 entries carry their own.
+        assetIndex = idx >= 0 ? (perpsMeta.universe[idx].assetId ?? idx) : null
       }
       if (assetIndex === null) {
         toast.error('Could not resolve asset index for TWAP')
@@ -576,6 +577,7 @@ const DurationField = ({
     <label className="text-white/50 text-[10px]">{label}</label>
     <Input
       type="text"
+      aria-label={label}
       value={value}
       onChange={onChange}
       placeholder="0"

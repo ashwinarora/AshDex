@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { IconChevronDown, IconWallet } from '@tabler/icons-react'
 import { useAgentApproval } from '@/context/EstablishConnection'
+import { toMicroUsd } from '@/utils/vaults'
 import { useTradingAccount } from '@/hooks/useTradingAccount'
 import { useWalletModal } from '@/context/WalletModalContext'
 interface IsolatedMarginModalProps {
@@ -43,19 +44,34 @@ const IsolatedMarginModal: React.FC<IsolatedMarginModalProps> = ({ isOpen, onClo
   const [action, setAction] = useState<'Add' | 'Remove'>('Add')
   const { isAgentApproved, openModal: openAgentModal, currentFeeApproval } = useAgentApproval()
   const marginAvailable = usePerpTradingAccount().withdrawable
+  // Margin above the position's initial margin at its leverage can come out.
+  const removable = asset
+    ? Math.max(
+        0,
+        Number(asset.marginUsed) - Number(asset.positionValue) / Math.max(1, asset.leverage.value)
+      )
+    : 0
+  const available = action === 'Add' ? marginAvailable : removable
   const { address } = useTradingAccount()
   const { openConnectWalletModal } = useWalletModal()
   const handleMarginChange = async () => {
     if (!asset) return
     const isBuy = Number(asset.szi) > 0
     const toastId = toast.loading('Updating margin...')
-    const realAmount = Number(amount) * 10 ** 6
+    // Exact micro-USD from the typed string: Number('2.01') * 1e6 is
+    // 2009999.9999999998, which the SDK rejects as not an integer.
+    const realAmount = toMicroUsd(amount)
+    if (realAmount === null) {
+      toast.error('Enter an amount', { id: toastId })
+      return
+    }
     try {
       if (!sdkL1ActionClient) return
       if (!perpsMeta) return
       const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, asset.coin)
+      const assetId = perpsMeta?.universe[assetIndex]?.assetId ?? assetIndex
       await sdkL1ActionClient.updateIsolatedMargin({
-        asset: assetIndex,
+        asset: assetId,
         isBuy: isBuy,
         ntli: action === 'Add' ? realAmount : -realAmount
       })
@@ -95,9 +111,11 @@ const IsolatedMarginModal: React.FC<IsolatedMarginModalProps> = ({ isOpen, onClo
             </span>
           </div>
           <div className="flex justify-between items-center text-xs">
-            <span className="text-white/70">{'Margin available to add'}</span>
+            <span className="text-white/70">
+              {action === 'Add' ? 'Margin available to add' : 'Margin available to remove'}
+            </span>
             <span className="font-medium text-white">
-              {marginAvailable.toLocaleString(undefined, {
+              {available.toLocaleString(undefined, {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2
               })}{' '}
@@ -112,7 +130,7 @@ const IsolatedMarginModal: React.FC<IsolatedMarginModalProps> = ({ isOpen, onClo
             <Button
               variant={'link'}
               className="p-0 h-fit"
-              onClick={() => setAmount(marginAvailable.toString())}
+              onClick={() => setAmount((Math.floor(available * 100) / 100).toFixed(2))}
             >
               {'Max'}
             </Button>

@@ -14,16 +14,18 @@ import SpotSelector from './Selector/SpotSelector'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
 import FooterCompact from '../FooterCompact'
-import { Drawer, DrawerContent } from '../ui/drawer'
+import { Drawer, DrawerContent, DrawerTitle } from '../ui/drawer'
 import { IconTransform, IconUserBitcoin } from '@tabler/icons-react'
 import { Separator } from '../ui/separator'
 import clsx from 'clsx'
 import { Skeleton } from '../ui/skeleton'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { useShallow } from 'zustand/react/shallow'
+import { isHip3Coin, splitPerpCoin } from '@/utils/hip3'
 import { useTradingAccount } from '@/hooks/useTradingAccount'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { isTestnet } from '@/utils/constants'
+import { useHistoryFiltersStore } from '@/store/HistoryFiltersStore'
 
 interface TradingProps {
   defaultAsset?: string
@@ -34,6 +36,11 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
   const { address } = useTradingAccount()
   const { spotKeyToName } = useSpotMeta()
   const [selectedAsset, setSelectedAsset] = useState<string>('') // @1035 and @107 is HYPE
+  // Tell the history tabs which market is on screen ("This market" filter).
+  useEffect(() => {
+    useHistoryFiltersStore.getState().setCurrentCoin(selectedAsset || null)
+    return () => useHistoryFiltersStore.getState().setCurrentCoin(null)
+  }, [selectedAsset])
 
   const isRTL = false
   const { isTablet, isMobile } = useScreenSize()
@@ -52,20 +59,42 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
     secondToggle: ''
   })
 
-  const { subscribeToActiveAssetData, unsubscribeFromActiveAssetData } = useHyperliquidStore(
+  const {
+    subscribeToActiveAssetData,
+    unsubscribeFromActiveAssetData,
+    sdkSubscriptionClient,
+    subscribeDexMids,
+    unsubscribeDexMids
+  } = useHyperliquidStore(
     useShallow((state) => ({
       subscribeToActiveAssetData: state.subscribeToActiveAssetData,
-      unsubscribeFromActiveAssetData: state.unsubscribeFromActiveAssetData
+      unsubscribeFromActiveAssetData: state.unsubscribeFromActiveAssetData,
+      sdkSubscriptionClient: state.sdkSubscriptionClient,
+      subscribeDexMids: state.subscribeDexMids,
+      unsubscribeDexMids: state.unsubscribeDexMids
     }))
   )
 
+  // HIP-3 market: realtime mids for its dex (the all-dex context feed is slower).
+  const selectedDex =
+    selectedAsset && isHip3Coin(selectedAsset) ? splitPerpCoin(selectedAsset).dex : ''
   useEffect(() => {
-    if (!address || !selectedAsset) return
+    if (!sdkSubscriptionClient || !selectedDex) return
+    subscribeDexMids(selectedDex)
+    return () => {
+      unsubscribeDexMids()
+    }
+  }, [sdkSubscriptionClient, selectedDex, subscribeDexMids, unsubscribeDexMids])
+
+  // activeAssetData is perps-only: Hyperliquid rejects it for spot coins
+  // ("Invalid subscription … @1035"), which surfaced as an uncaught error.
+  useEffect(() => {
+    if (!address || !selectedAsset || isSpot) return
     subscribeToActiveAssetData(address, selectedAsset)
     return () => {
       unsubscribeFromActiveAssetData()
     }
-  }, [address, subscribeToActiveAssetData, selectedAsset])
+  }, [address, subscribeToActiveAssetData, selectedAsset, isSpot])
 
   useEffect(() => {
     setSelectedAsset(
@@ -116,7 +145,7 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
             data-is-visible={mobileState.firstToggle === 'chart'}
             className="[&[data-is-visible='false']]:hidden [&[data-is-visible='true']]:flex w-full h-full flex-col gap-1"
           >
-            <ChartHeader />
+            <ChartHeader coin={selectedAsset} />
             <Chart selectedAsset={selectedAsset} selectedInterval={selectedInterval} />
           </div>
           {mobileState.firstToggle === 'orderbook' && (
@@ -158,7 +187,11 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
               }
             }}
           >
-            <DrawerContent className="w-full h-full bg-secondary">
+            <DrawerContent className="w-full h-full bg-secondary" aria-describedby={undefined}>
+              {/* Screen readers need a title for the drawer (Radix warns without one). */}
+              <DrawerTitle className="sr-only">
+                {mobileState.secondToggle === 'overview' ? 'Account overview' : 'Place an order'}
+              </DrawerTitle>
               {mobileState.secondToggle === 'trade' && (
                 <PlaceOrder selectedAsset={selectedAsset} isRTL={isRTL} />
               )}
@@ -183,7 +216,7 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
         )}
         <div className="flex items-start justify-center w-full h-96">
           <div className="flex w-full h-full flex-col gap-1">
-            <ChartHeader />
+            <ChartHeader coin={selectedAsset} />
             <Chart selectedAsset={selectedAsset} selectedInterval={selectedInterval} />
           </div>
         </div>
@@ -220,7 +253,8 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
               }
             }}
           >
-            <DrawerContent className="w-full h-full bg-secondary">
+            <DrawerContent className="w-full h-full bg-secondary" aria-describedby={undefined}>
+              <DrawerTitle className="sr-only">{'Place an order'}</DrawerTitle>
               {mobileState.secondToggle === 'trade' && (
                 <div className="flex items-start justify-center w-full h-full">
                   <div className="h-full flex-1 flex-col basis-sm">
@@ -249,7 +283,9 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
       >
         <div
           className={clsx(
-            'w-full h-full flex-2 flex flex-col gap-1',
+            // min-w-0: let the chart column shrink beside the fixed-width book and
+            // order form instead of pushing them off screen at 1280px.
+            'w-full h-full flex-2 flex flex-col gap-1 min-w-0',
             isRTL ? '-order-1' : 'order-1'
           )}
         >
@@ -272,7 +308,7 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
           ) : (
             <PerpsSelector selectedAsset={selectedAsset} isRTL={isRTL} />
           )}
-          <ChartHeader />
+          <ChartHeader coin={selectedAsset} />
           <Chart selectedAsset={selectedAsset} selectedInterval={selectedInterval} />
         </div>
         <div
@@ -289,7 +325,8 @@ const Trading = ({ defaultAsset }: TradingProps = {}) => {
         </div>
       </div>
       <div className="h-full 2xl:h-5/12 flex-1 w-full mb-1 flex items-start gap-1">
-        <div className={clsx('w-full h-full', isRTL ? '-order-1' : 'order-1')}>
+        {/* min-w-0: wide tables scroll inside instead of pushing the account panel off screen. */}
+        <div className={clsx('w-full h-full min-w-0', isRTL ? '-order-1' : 'order-1')}>
           <UserData />
         </div>
         <div

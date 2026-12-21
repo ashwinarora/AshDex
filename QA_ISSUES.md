@@ -55,7 +55,7 @@ Twenty-two bugs are **paused** — no tests will be written against them until w
 - **BUG-043** — AppKit SDK outdated. `@reown/appkit` is a transitive-of-transitive dep; forcing an upgrade cascades to wagmi/viem bumps that break the app (attempted and reverted). Wait for upstream wagmi to bump.
 - **BUG-044** — `unload is not allowed`. Fires from Reown/wagmi internals only when they actually init. Same repro-limitation category as 042.
 - **BUG-047** — 400/403 network responses. 403 is Reown remote-config (correlated with 042). 400 unclassified. Both require Reown init to reproduce.
-- **BUG-018** — Feature request: add "expected fill price" preview for market orders. Product/UX decision on what to display.
+- **BUG-018** ✅ FIXED — Feature request: add "expected fill price" preview for market orders. Product/UX decision on what to display.
 - **BUG-036** — Feature request: add tooltip explaining locked/available balance. Product/UX decision.
 - **BUG-038** — Feature request: cancel + timeout for in-progress transfer. Also needs wallet-reject detection (signing infra).
 - **BUG-040** — Position line cleanup on TradingView chart. Same iframe-locked category as BUG-004/005.
@@ -115,7 +115,7 @@ Living status table — kept in sync as each fix lands. Legend: ✅ fixed · ⏳
 | BUG-015 | ✅ fixed          | Closed alongside BUG-029 — `Fees` is shared between perps and spot.                                                                                                                                                                        |
 | BUG-016 | ✅ fixed          | F4 — Perp resting-order toast now reads `Long 0.0002 BTC @ 70000 · #12345` with side, size, asset, price, and order id.                                                                                                                    |
 | BUG-017 | ⏸ paused         | J — needs discussion                                                                                                                                                                                                                       |
-| BUG-018 | ⏸ paused         | J — feature request (expected fill preview)                                                                                                                                                                                                |
+| BUG-018 | ✅ fixed          | Parity work — market orders show "Est / Max" slippage (expected average fill from the live ungrouped book vs the 8% bound), plus an insufficient-liquidity warning (`market-slippage-estimate`).                                           |
 | BUG-019 | ✅ fixed          | F3 — Pre-order TP/SL error moved from CTA label to helper text under the inputs; button label stays "Set TP/SL" and just disables on invalid.                                                                                              |
 | BUG-020 | ✅ fixed          | F3 — TP/SL Value inputs relabeled `TP Price ($)` / `SL Price ($)` so users know the unit. $↔% sync was already in place via useEffect on blur.                                                                                            |
 | BUG-021 | ✅ fixed          | F3 — `assetCtx` no longer null when index=0 (same shape as BUG-007); Mark Price falls back to `—` when live tick hasn't arrived instead of rendering `NaN`. Also blocks inverted TP/SL Confirm (R3-B14) via `validateTpslDirection`.       |
@@ -442,7 +442,7 @@ When I selected `Isolated`, the form didn't gain any per-position "margin" input
 
 ---
 
-### BUG-018 — No "Expected fill price" or "Slippage impact" preview for market orders — **MINOR** — ⏸ NEEDS-DISCUSSION
+### BUG-018 — No "Expected fill price" or "Slippage impact" preview for market orders — **MINOR** — ✅ FIXED
 
 The Market form shows Order Value, Margin, Fees, Liq — but nothing about the expected fill. On a thin market like PUMP/HYPE this can be a big surprise. Show something like `Est. fill: $102.58 (0.05% slippage)` from the top-of-book walk.
 

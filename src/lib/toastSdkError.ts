@@ -1,5 +1,7 @@
 import { ApiRequestError } from '@nktkas/hyperliquid'
 import { toast } from 'sonner'
+import { cleanExchangeMessage } from '@/utils/orders/validate'
+import { useSettingsStore } from '@/store/SettingsStore'
 
 /**
  * Shared error-to-toast helper for every SDK write path (order, cancel,
@@ -33,7 +35,22 @@ export function toastSdkError(e: unknown, fallback: string, opts?: { id?: string
   }
 
   const msg = extractMessage(e)
-  toast.error(msg ?? fallback, opts)
+  // Settings → "Verbose errors": add the raw exchange/SDK text under the friendly one.
+  const raw = useSettingsStore.getState().verboseErrors ? rawDetail(e) : undefined
+  toast.error(msg ?? fallback, raw && raw !== msg ? { ...opts, description: raw } : opts)
+}
+
+function rawDetail(e: unknown): string | undefined {
+  if (!e) return undefined
+  // A plain exchange message: the raw text (with its internal ids), not a quoted copy.
+  if (typeof e === 'string') return e.slice(0, 400)
+  if (e instanceof ApiRequestError) return JSON.stringify(e.response ?? e.message).slice(0, 400)
+  if (e instanceof Error) return `${e.name}: ${e.message}`.slice(0, 400)
+  try {
+    return JSON.stringify(e).slice(0, 400)
+  } catch {
+    return String(e)
+  }
 }
 
 /** True when the error looks like a user-cancelled wallet prompt. */
@@ -57,13 +74,22 @@ function isUserRejection(e: unknown): boolean {
  * shapes. Returns undefined when nothing useful is available, so the caller
  * can fall back to its action-specific string.
  */
+/** Rewrite the few exchange messages that don't explain themselves. */
+function friendlyMessage(raw: string): string {
+  const message = cleanExchangeMessage(raw)
+  if (/^user requires approval/i.test(message)) {
+    return "This market's deployer only lets approved accounts trade or deposit here."
+  }
+  return message
+}
+
 function extractMessage(e: unknown): string | undefined {
   if (!e) return undefined
   if (typeof e === 'string') return e || undefined
   if (e instanceof ApiRequestError) {
     // ApiRequestError.message is Hyperliquid's own explanation
     // (e.g. "Order must have minimum value of $10.").
-    return e.message || undefined
+    return friendlyMessage(e.message) || undefined
   }
   if (e instanceof Error) return e.message || undefined
   if (

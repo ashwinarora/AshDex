@@ -8,6 +8,8 @@ import { SPOT_DELTA } from '@/utils/constants'
 import type { TPSLType } from './TPSL'
 import { formatPrice } from '@/utils/utils'
 import { normalizeDecimalString } from '@/utils/decimalString'
+import type { OrderTif } from '@/utils/orders/price'
+import { outcomeOf, reportOrderOutcome } from './reportOrderOutcome'
 
 export const placeSpotOrder = async ({
   sdkL1ActionClient,
@@ -16,7 +18,7 @@ export const placeSpotOrder = async ({
   isBuy,
   limitPrice,
   assetAmount,
-  isPostOnly,
+  tif,
   tpsl,
   builder,
   spotKeyToName,
@@ -28,7 +30,7 @@ export const placeSpotOrder = async ({
   isBuy: boolean
   limitPrice: string
   assetAmount: string
-  isPostOnly: boolean
+  tif: OrderTif
   tpsl?: TPSLType
   /** From `useUserFee().getOrderBuilder`; `undefined` sends no builder. */
   builder: OrderBuilder
@@ -45,7 +47,6 @@ export const placeSpotOrder = async ({
   const szDecimals = Number(baseToken?.szDecimals ?? 0)
   const toastId = toast.loading('Loading...')
 
-  const tif = isPostOnly ? 'Alo' : 'Gtc'
   const formattedLimitPrice = normalizeDecimalString(limitPrice)
   const formattedSize = normalizeDecimalString(assetAmount)
   const normalizedLimitPrice = Number.isFinite(Number(formattedLimitPrice))
@@ -64,7 +65,7 @@ export const placeSpotOrder = async ({
     s: string
     r: boolean
     t:
-      | { limit: { tif: 'Alo' | 'Gtc' } }
+      | { limit: { tif: OrderTif } }
       | { trigger: { isMarket: boolean; triggerPx: string; tpsl: 'tp' | 'sl' } }
   }> = [
     {
@@ -120,86 +121,77 @@ export const placeSpotOrder = async ({
     }
   }
 
+  let resultOrError: unknown
   try {
-    const res = await sdkL1ActionClient.order({
+    resultOrError = await sdkL1ActionClient.order({
       grouping: hasTpslOrders ? 'normalTpsl' : 'na',
       builder,
       orders: orderPayload.map(({ a, b, p, s, r, t }) => ({ a, b, p, s, r, t }))
     })
-
-    const statuses = res.response.data.statuses ?? []
-    const mainStatus = statuses[0]
-    if (!mainStatus) return
-
-    // Optimistic push: add any resting orders (main and TP/SL triggers) to the Open Orders table.
-    const openOrders: FrontendOpenOrdersResponse = []
-    for (let i = 0; i < statuses.length; i++) {
-      const st = statuses[i]
-      const meta = orderPayload[i]
-      if (!st || !meta) continue
-      if (typeof st !== 'object' || !('resting' in st)) continue
-
-      const isTrigger = meta.kind !== 'main'
-      const triggerPx =
-        isTrigger && meta.t && 'trigger' in meta.t ? (meta.t.trigger.triggerPx ?? '') : ''
-      const triggerCondition =
-        meta.kind === 'tp'
-          ? `Price Above ${triggerPx}`
-          : meta.kind === 'sl'
-            ? `Price Below ${triggerPx}`
-            : 'N/A'
-      const orderType =
-        meta.kind === 'tp' ? 'Take Profit Market' : meta.kind === 'sl' ? 'Stop Market' : 'Limit'
-
-      openOrders.push({
-        oid: st.resting.oid,
-        children: [],
-        cloid: null,
-        triggerPx: isTrigger ? triggerPx : '',
-        triggerCondition: isTrigger ? triggerCondition : 'N/A',
-        isTrigger,
-        isPositionTpsl: false,
-        reduceOnly: false,
-        limitPx: meta.p,
-        orderType,
-        tif: isTrigger ? null : tif,
-        coin: selectedAsset,
-        side: meta.b ? 'B' : 'A',
-        sz: meta.s,
-        origSz: meta.s,
-        timestamp: Date.now()
-      })
-    }
-
-    if (openOrders.length > 0) {
-      pushNewOpenOrders(openOrders)
-    }
-
-    // BUG-008 (spot): surface an HL `{ error: '...' }` main status instead of
-    // silently succeeding. Same reasoning as the perps counterpart.
-    if (typeof mainStatus === 'object' && 'error' in mainStatus) {
-      toastSdkError((mainStatus as { error: string }).error, 'Order failed', { id: toastId })
-      return
-    }
-    if (typeof mainStatus === 'object' && 'filled' in mainStatus) {
-      const filled = mainStatus.filled
-      const action = isBuy ? 'bought' : 'sold'
-      const assetName = selectedAsset.split('-')[0]
-      toast.success(
-        `${filled.totalSz} ${spotKeyToName.get(assetName)} ${action} at average price of ${filled.avgPx}`,
-        {
-          id: toastId
-        }
-      )
-    } else if (typeof mainStatus === 'object' && 'resting' in mainStatus) {
-      toast.success(
-        hasTpslOrders ? 'Order + TP/SL Placed Successfully' : 'Order Placed Successfully',
-        {
-          id: toastId
-        }
-      )
-    }
   } catch (error) {
-    toastSdkError(error, 'Error placing Spot order', { id: toastId })
+    // Statuses survive in the thrown error when only a TP/SL leg failed.
+    resultOrError = error
   }
+
+  const outcome = outcomeOf(
+    resultOrError,
+    orderPayload.map((o) => o.kind)
+  )
+  if (!outcome) {
+    toastSdkError(resultOrError, 'Error placing Spot order', { id: toastId })
+    return
+  }
+
+  // Optimistic push: add any resting orders (main and TP/SL triggers) to the Open Orders table.
+  const openOrders: FrontendOpenOrdersResponse = []
+  outcome.legs.forEach(({ status }, i) => {
+    const meta = orderPayload[i]
+    if (!meta || status.kind !== 'resting') return
+
+    const isTrigger = meta.kind !== 'main'
+    const triggerPx =
+      isTrigger && meta.t && 'trigger' in meta.t ? (meta.t.trigger.triggerPx ?? '') : ''
+    const triggerCondition =
+      meta.kind === 'tp'
+        ? `Price Above ${triggerPx}`
+        : meta.kind === 'sl'
+          ? `Price Below ${triggerPx}`
+          : 'N/A'
+    const orderType =
+      meta.kind === 'tp' ? 'Take Profit Market' : meta.kind === 'sl' ? 'Stop Market' : 'Limit'
+
+    openOrders.push({
+      oid: status.oid,
+      children: [],
+      cloid: null,
+      triggerPx: isTrigger ? triggerPx : '',
+      triggerCondition: isTrigger ? triggerCondition : 'N/A',
+      isTrigger,
+      isPositionTpsl: false,
+      reduceOnly: false,
+      limitPx: meta.p,
+      orderType,
+      tif: isTrigger ? null : tif,
+      coin: selectedAsset,
+      side: meta.b ? 'B' : 'A',
+      sz: meta.s,
+      origSz: meta.s,
+      timestamp: Date.now()
+    })
+  })
+
+  if (openOrders.length > 0) {
+    pushNewOpenOrders(openOrders)
+  }
+
+  const assetName = selectedAsset.split('-')[0]
+  reportOrderOutcome({
+    outcome,
+    toastId,
+    requestedSz: formattedSize,
+    assetLabel: spotKeyToName.get(assetName) ?? assetName,
+    sideLabel: isBuy ? 'Buy' : 'Sell',
+    limitPrice: normalizedLimitPrice,
+    isImmediate: tif === 'FrontendMarket' || tif === 'Ioc'
+  })
 }

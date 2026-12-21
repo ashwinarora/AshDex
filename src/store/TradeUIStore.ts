@@ -1,6 +1,16 @@
 import { create } from 'zustand'
 
-export type OrderTab = 'LIMIT' | 'MARKET' | 'SCALE' | 'STOP_LIMIT' | 'STOP_MARKET' | 'TWAP'
+export type OrderTab =
+  | 'LIMIT'
+  | 'MARKET'
+  | 'SCALE'
+  | 'STOP_LIMIT'
+  | 'STOP_MARKET'
+  | 'TAKE_LIMIT'
+  | 'TAKE_MARKET'
+  | 'TRAILING_STOP'
+  | 'CHASE'
+  | 'TWAP'
 
 interface TradeUIState {
   activeOrderTab: OrderTab
