@@ -24,6 +24,7 @@ import { useUserFee } from '@/hooks/useUserFee'
 import { useOutcomeSideStats } from '@/hooks/useOutcomeMarket'
 import { quoteAvailable, sideAvailable } from '@/utils/outcomes/positions'
 import {
+  OUTCOME_MIN_VALUE_REASON,
   buildScaleOrders,
   feeMultiplierForScale,
   formatOutcomePrice,
@@ -165,13 +166,13 @@ const OutcomeOrderBox = ({ outcome, side, resolved }: Props) => {
   )
   const scaleValid =
     scaleOrders.length > 0 &&
-    scaleOrders.every(
-      (o) => Number(o.price) >= OUTCOME_MIN_PX && Number(o.price) <= OUTCOME_MAX_PX
-    ) &&
-    (!isConnected ||
-      (isBuy
-        ? scaleOrders.reduce((s, o) => s + Number(o.price) * Number(o.size), 0) <= available + 1e-9
-        : sizeNum <= available + 1e-9))
+    scaleOrders.every((o) => Number(o.price) >= OUTCOME_MIN_PX && Number(o.price) <= OUTCOME_MAX_PX)
+  // Over the balance is Hyperliquid's call: a warning, the orders are still sent.
+  const scaleOverBalance =
+    isConnected &&
+    (isBuy
+      ? scaleOrders.reduce((s, o) => s + Number(o.price) * Number(o.size), 0) > available + 1e-9
+      : sizeNum > available + 1e-9)
 
   const orderValue = validation.ok
     ? validation.notional
@@ -203,7 +204,8 @@ const OutcomeOrderBox = ({ outcome, side, resolved }: Props) => {
         if (!scaleValid) return
         legs = scaleOrders.map((o) => ({ ...o, tif: 'Gtc' as const }))
       } else {
-        if (!validation.ok) return
+        // Sent unless malformed; the exchange decides on its own rules.
+        if (!('price' in validation)) return
         legs = [{ price: validation.price, size: validation.size, tif: isMarket ? 'Ioc' : 'Gtc' }]
       }
       const ok = await placeOutcomeOrder({
@@ -222,17 +224,24 @@ const OutcomeOrderBox = ({ outcome, side, resolved }: Props) => {
     }
   }
 
-  const disabled = tab === 'SCALE' ? !scaleValid : !validation.ok
+  const disabled = tab === 'SCALE' ? !scaleValid : !('price' in validation)
   const reason =
     tab === 'SCALE'
       ? scaleOrders.length === 0
         ? 'Enter size, start and end prices'
         : !scaleValid
-          ? 'Check prices / balance'
-          : null
-      : !validation.ok
+          ? 'Check prices'
+          : scaleOverBalance
+            ? 'Insufficient balance'
+            : null
+      : !validation.ok &&
+          // Hyperliquid has changed the outcome minimum (testnet took a $1.25
+          // order on 22 Dec, $10 before), so it's left to the exchange's reply.
+          validation.reason !== OUTCOME_MIN_VALUE_REASON
         ? validation.reason
         : null
+  // A reason on a sendable order is a warning; on a disabled one, what to fix.
+  const reasonIsWarning = !disabled
 
   return (
     <div
@@ -474,7 +483,10 @@ const OutcomeOrderBox = ({ outcome, side, resolved }: Props) => {
             </Button>
           )}
           {reason && size && (
-            <p className="text-[11px] text-red" data-testid="outcome-order-reason">
+            <p
+              className={cn('text-[11px]', reasonIsWarning ? 'text-yellow-500' : 'text-red')}
+              data-testid="outcome-order-reason"
+            >
               {reason}
             </p>
           )}

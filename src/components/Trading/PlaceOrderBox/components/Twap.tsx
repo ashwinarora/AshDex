@@ -157,9 +157,8 @@ const Twap = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
   const buttonState = useMemo(() => {
     if (!isConnected) return 'connect'
     if (!isTradingEnabled) return 'enable'
-    if (reduceOnlyTooLarge) return 'reduce-too-large'
     return 'place'
-  }, [isConnected, isTradingEnabled, reduceOnlyTooLarge])
+  }, [isConnected, isTradingEnabled])
 
   const buttonLabel = useMemo(() => {
     switch (buttonState) {
@@ -167,8 +166,6 @@ const Twap = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
         return 'Connect Wallet'
       case 'enable':
         return 'Enable Trading'
-      case 'reduce-too-large':
-        return 'Reduce Only Too Large'
       default:
         return isSpot ? (isBuy ? 'Buy' : 'Sell') : isBuy ? 'Buy / Long' : 'Sell / Short'
     }
@@ -288,11 +285,16 @@ const Twap = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
     if (buttonState === 'connect') return openConnectWalletModal()
     if (buttonState === 'enable') return openAgentModal()
     if (inputsBlank) return
-    if (isError) return
-    // Match Hyperliquid: below-$100 notional is a toast, not a disabled button.
+    // Rules Hyperliquid enforces are warnings: the TWAP is still sent and the
+    // exchange decides.
+    if (isError) toast.warning('Above your max size; Hyperliquid may refuse it')
     if (!notionalValid) {
-      toast.error(`TWAP order must have minimum value of ${TWAP_MIN_NOTIONAL_USDC} USDC.`)
-      return
+      toast.warning(
+        `TWAP orders under ${TWAP_MIN_NOTIONAL_USDC} USDC are usually refused by Hyperliquid`
+      )
+    }
+    if (reduceOnlyTooLarge) {
+      toast.warning('Reduce only is larger than your position; Hyperliquid may refuse it')
     }
     if (!durationValid) {
       toast.error(
@@ -300,7 +302,6 @@ const Twap = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
       )
       return
     }
-    if (buttonState === 'reduce-too-large') return
     if (readSkipConfirm()) {
       submitTwap()
       return
@@ -367,7 +368,7 @@ const Twap = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
             : 'bg-red hover:bg-red/80'
           : ''
       )}
-      disabled={buttonState === 'place' && (inputsBlank || isError || isPending)}
+      disabled={buttonState === 'place' && (inputsBlank || isPending)}
       data-testid="twap-submit"
     >
       {buttonState === 'connect' && <IconWallet className="w-4 h-4" />}

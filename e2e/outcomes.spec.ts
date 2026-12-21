@@ -216,9 +216,13 @@ test.describe('Outcome order submission', () => {
     })
   })
 
-  test('below the $10 minimum the submit button is disabled with a reason', async ({ page }) => {
+  // Changed on purpose (user decision, 22 Dec): small orders are sent and
+  // Hyperliquid decides. Its outcome minimum moved ($10, then 1 USDC on testnet
+  // on 22 Dec), so the app no longer quotes a number.
+  test('a small order is sent without a client-side minimum', async ({ page }) => {
     await installAgentApproval(page)
     await installHeldMarket(page)
+    const captured = captureExchange(page)
     await page.goto(`/outcomes/${heldOutcomeId}/yes`)
     await expect(page.getByTestId('outcome-order-box')).toBeVisible({ timeout: 15_000 })
     await expectWalletConnected(page)
@@ -226,10 +230,15 @@ test.describe('Outcome order submission', () => {
     await page.getByTestId('outcome-order-type-LIMIT').click()
     await page.getByTestId('outcome-price-input').fill('0.25')
     await page.getByTestId('outcome-size-input').fill('3')
-    await expect(page.getByTestId('outcome-submit')).toBeDisabled()
-    await expect(page.getByTestId('outcome-order-reason')).toContainText(
-      'Minimum order value is $10'
-    )
+    await expect(page.getByTestId('outcome-submit')).toBeEnabled()
+    await expect(page.getByTestId('outcome-order-reason')).toHaveCount(0)
+    await page.getByTestId('outcome-submit').click()
+    await expect.poll(() => captured.some((b) => b.action?.type === 'order')).toBe(true)
+    const order = captured.find((b) => b.action?.type === 'order')!.action!
+    expect((order.orders as Record<string, unknown>[])[0]).toMatchObject({
+      p: '0.25',
+      s: '3'
+    })
   })
 
   test('split posts a userOutcome action for the outcome', async ({ page }) => {

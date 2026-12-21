@@ -130,10 +130,13 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
     }
 
     const problem = validateScaleOrders(ordersData, totalOrders!)
-    if (problem) {
+    // Only an empty batch can't be sent; Hyperliquid decides on the rest.
+    if (problem && ordersData.length === 0) {
       toast.error(problem)
       return
     }
+    if (problem) toast.warning(problem)
+    if (totalUsd! > maxAllowedUsd) toast.warning('Above your max size; Hyperliquid may refuse it')
 
     await submitScaleOrders({
       client: sdkL1ActionClient,
@@ -477,13 +480,11 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
             <Button
               className={cn(
                 'w-full',
-                totalUsd! > maxAllowedUsd || !totalUsd || !totalAssetSize
-                  ? 'bg-white/10 hover:cursor-not-allowed '
-                  : ''
+                !totalUsd || !totalAssetSize ? 'bg-white/10 hover:cursor-not-allowed ' : ''
               )}
               onClick={handleSubmit}
               type="submit"
-              disabled={totalUsd! > maxAllowedUsd || !totalUsd || !totalAssetSize}
+              disabled={!totalUsd || !totalAssetSize}
             >
               {isBuy ? 'Scale Buy' : 'Scale Sell'} ({totalOrders} {'Orders'})
             </Button>

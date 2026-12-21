@@ -42,6 +42,26 @@ describe('marketPriceWithSlippage', () => {
 })
 
 describe('validateOutcomeOrder', () => {
+  it('marks exchange-rule failures as sendable, with the order to send; malformed input is not', () => {
+    expect(validateOutcomeOrder({ price: 0.25, size: 3, isBuy: true })).toEqual({
+      ok: false,
+      sendable: true,
+      reason: 'Minimum order value is $10',
+      price: '0.25',
+      size: '3',
+      notional: 0.75
+    })
+    expect(
+      validateOutcomeOrder({ price: 0.42, size: 27, isBuy: true, available: 5 })
+    ).toMatchObject({ sendable: true, price: '0.42', size: '27' })
+    expect(validateOutcomeOrder({ price: 1.5, size: 27, isBuy: true })).not.toHaveProperty(
+      'sendable'
+    )
+    expect(validateOutcomeOrder({ price: 0.42, size: 0.5, isBuy: true })).not.toHaveProperty(
+      'sendable'
+    )
+  })
+
   it('enforces min notional, integer size, price bounds and balance', () => {
     expect(validateOutcomeOrder({ price: 0.42, size: 10, isBuy: true })).toMatchObject({
       ok: false,

@@ -176,7 +176,6 @@ const StopMarket = ({
             tpsl: kind,
             triggerPx: Number(stopPrice)
           }}
-          isError={isError}
           overMax={isError}
         />
       </div>

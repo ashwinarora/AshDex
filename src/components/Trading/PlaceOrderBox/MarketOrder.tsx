@@ -402,7 +402,6 @@ const MarketOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           isReduceOnly={isSpot ? false : isReduceOnly}
           tpsl={tpsl}
           isMarket={true}
-          isError={isError}
           overMax={isError}
           // A market order that can't fill at all within the bound is rejected
           // by the exchange ("could not immediately match"); say so up front.

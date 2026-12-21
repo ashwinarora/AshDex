@@ -175,7 +175,8 @@ const Chase = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           leverage={leverage}
           assetAmount={assetAmount}
           limitPrice={chasePrice ? String(chasePrice) : ''}
-          isError={isError || atLimit || (useMaxDistance && !distance)}
+          overMax={isError}
+          blocked={atLimit || (useMaxDistance && !distance)}
           label={`Chase ${isBuy ? 'Buy' : 'Sell'}`}
           onSubmit={async () => {
             if (!address || assetIndex < 0 || !sdkL1ActionClient) return

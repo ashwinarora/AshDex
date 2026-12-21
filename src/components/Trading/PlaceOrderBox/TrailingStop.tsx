@@ -20,6 +20,7 @@ import { normalizeDecimalString } from '@/utils/decimalString'
 import { isPriceDraft } from '@/utils/orders/trigger'
 import {
   initialTrailingTrigger,
+  TRAILING_MIN_VALUE_PROBLEM,
   validateTrailingStop,
   type Retracement
 } from '@/utils/orders/trailingStop'
@@ -157,11 +158,15 @@ const TrailingStop = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           {previewTrigger !== null &&
             ` ${activation ? 'Once active' : 'Starting now'}, the stop would sit near ${previewTrigger.toFixed(Math.max(0, 6 - szDecimals)).replace(/\.?0+$/, '')}.`}
         </p>
-        {problem && retracementValue !== '' && assetAmount !== '' && (
-          <p className="text-yellow-500 text-xs" data-testid="trailing-problem">
-            {problem}
-          </p>
-        )}
+        {/* The $10 warning is shown once, by the order button. */}
+        {problem &&
+          problem !== TRAILING_MIN_VALUE_PROBLEM &&
+          retracementValue !== '' &&
+          assetAmount !== '' && (
+            <p className="text-yellow-500 text-xs" data-testid="trailing-problem">
+              {problem}
+            </p>
+          )}
         <Separator orientation="horizontal" />
         <div className="flex w-full flex-col gap-2 text-xs">
           <div className={cn('flex justify-between', isRTL && 'flex-row-reverse')}>
@@ -181,10 +186,11 @@ const TrailingStop = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           leverage={leverage}
           assetAmount={assetAmount}
           limitPrice={allMids[selectedAsset]?.toString() || ''}
-          isError={isError || !!problem}
+          overMax={isError}
+          blocked={!!problem && problem !== TRAILING_MIN_VALUE_PROBLEM}
           label={`Place Trailing ${isBuy ? 'Buy' : 'Sell'}`}
           onSubmit={async () => {
-            if (problem || assetIndex < 0) return
+            if ((problem && problem !== TRAILING_MIN_VALUE_PROBLEM) || assetIndex < 0) return
             const oid = await placeTrailingStop({
               client: sdkL1ActionClient,
               asset: assetId,
