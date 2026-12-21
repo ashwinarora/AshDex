@@ -95,6 +95,19 @@ describe('orderLineSpec', () => {
       })
     ).toMatchObject({ drag: null, label: 'Trail 0.01' })
   })
+  it('never drags a whole-position TP/SL (its size reads 0; edit it from the position)', () => {
+    expect(
+      orderLineSpec({
+        ...base,
+        sz: '0.0',
+        side: 'A',
+        orderType: 'Take Profit Market',
+        isTrigger: true,
+        isPositionTpsl: true,
+        triggerPx: '50000'
+      })
+    ).toMatchObject({ drag: null })
+  })
 })
 
 describe('snapToBar / formatPnl', () => {

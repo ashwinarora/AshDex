@@ -50,7 +50,7 @@ import { modifyOpenOrder } from './component/modifyOpenOrder'
 import { chaseEngine } from '@/lib/chaseEngine'
 import PerpCoinLabel from '@/components/Trading/PerpCoinLabel'
 import { cancelTargets, summarizeCancel } from '@/utils/orders/cancel'
-import { isEditableOrderType } from '@/utils/orders/modify'
+import { isEditableOrder } from '@/utils/orders/modify'
 import {
   formatOpenOrderPrice,
   formatTriggerCondition,
@@ -227,10 +227,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
         client: sdkL1ActionClient,
         order: row,
         market,
-        edits,
-        // Read at submit time: depending on live mids here would rebuild the
-        // columns every tick and remount (and so close) an open edit box.
-        midPx: Number(useHyperliquidStore.getState().allMids[row.assetKey])
+        edits
       })
     },
     [orderMarket, sdkL1ActionClient]
@@ -323,7 +320,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
           return (
             <EditableOrderCell
               testId={`edit-price-${order.oid}`}
-              disabled={!live.current.canEdit || !isEditableOrderType(order.orderType)}
+              disabled={!live.current.canEdit || !isEditableOrder(order)}
               initial={String(Number(order.limitPx))}
               onSubmit={(price) => live.current.submitEdit(order, { price })}
               display={
@@ -347,7 +344,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
           return (
             <EditableOrderCell
               testId={`edit-size-${order.oid}`}
-              disabled={!live.current.canEdit || !isEditableOrderType(order.orderType)}
+              disabled={!live.current.canEdit || !isEditableOrder(order)}
               initial={String(Number(order.sz))}
               onSubmit={(size) => live.current.submitEdit(order, { size })}
               display={<ReactiveText value={info.getValue()} type="number" precision={4} />}
@@ -383,7 +380,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
         cell: (info) => {
           const order = info.row.original
           const text = formatTriggerCondition(order)
-          if (!order.isTrigger || !isEditableOrderType(order.orderType)) return text
+          if (!order.isTrigger || !isEditableOrder(order)) return text
           return (
             <EditableOrderCell
               testId={`edit-trigger-${order.oid}`}

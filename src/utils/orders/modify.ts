@@ -37,6 +37,22 @@ export type WireOrder = {
 export const isEditableOrderType = (orderType: string) =>
   !/trailing|twap|liquidation|vault|dust/i.test(orderType)
 
+/**
+ * Whether an Open Orders row can be edited in place. A whole-position TP/SL
+ * reports `sz: "0.0"` (it closes whatever the position is), so rebuilding it
+ * with a size would fail or turn it into a fixed-size order; it is edited from
+ * the position's TP/SL cell instead.
+ */
+export const isEditableOrder = (order: { orderType: string; isPositionTpsl: boolean }) =>
+  !order.isPositionTpsl && isEditableOrderType(order.orderType)
+
+/**
+ * `a: true` ("always place") places the new order even when the cancel half of
+ * `modify` fails, e.g. because the order filled meanwhile. That would double a
+ * position, so it is only sent for reduce-only triggers, which can't add to one.
+ */
+export const sendsAlwaysPlace = (wire: WireOrder) => 'trigger' in wire.t && wire.r
+
 export const triggerKindOf = (orderType: string): TriggerKind =>
   /take profit/i.test(orderType) ? 'tp' : 'sl'
 

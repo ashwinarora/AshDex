@@ -1024,8 +1024,7 @@ const PriceChart = ({ selectedAsset, selectedInterval }: Props) => {
         client: store.sdkL1ActionClient,
         order: entry.order,
         market,
-        edits: d.field === 'price' ? { price } : { triggerPx: price },
-        midPx: Number(store.allMids[entry.order.coin])
+        edits: d.field === 'price' ? { price } : { triggerPx: price }
       })
       if (!ok) reset()
     }

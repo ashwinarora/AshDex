@@ -1,4 +1,4 @@
-import { isEditableOrderType, triggerKindOf } from '@/utils/orders/modify'
+import { isEditableOrder, triggerKindOf } from '@/utils/orders/modify'
 import { firesImmediately } from '@/utils/orders/trigger'
 
 /** Index of the last bar starting at or before `t` (seconds), or -1 when `t` is before the first bar. */
@@ -50,6 +50,7 @@ export type ChartOrder = {
   isTrigger: boolean
   triggerPx: string
   reduceOnly: boolean
+  isPositionTpsl?: boolean
 }
 
 export type OrderLineSpec = {
@@ -77,7 +78,7 @@ export function orderLineSpec(o: ChartOrder): OrderLineSpec {
       label: `${label} ${o.sz}`,
       isBuy,
       dashed: true,
-      drag: isEditableOrderType(o.orderType) ? 'triggerPx' : null
+      drag: isEditableOrder({ ...o, isPositionTpsl: !!o.isPositionTpsl }) ? 'triggerPx' : null
     }
   }
   return {
@@ -85,7 +86,7 @@ export function orderLineSpec(o: ChartOrder): OrderLineSpec {
     label: `${isBuy ? 'Buy' : 'Sell'} ${o.sz}`,
     isBuy,
     dashed: false,
-    drag: isEditableOrderType(o.orderType) ? 'price' : null
+    drag: isEditableOrder({ ...o, isPositionTpsl: !!o.isPositionTpsl }) ? 'price' : null
   }
 }
 

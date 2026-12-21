@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { toastSdkError } from '@/lib/toastSdkError'
 import {
   buildModifiedOrder,
+  sendsAlwaysPlace,
   validateModifiedOrder,
   type EditableOrder
 } from '@/utils/orders/modify'
@@ -11,23 +12,21 @@ import type { OrderMarket } from '@/hooks/useOrderMarket'
 /**
  * Edit a resting order in place via `modify`.
  *
- * `a: true` ("always place") is only sent where the exchange requires it:
- * trigger orders, and limits that would cross the mid. Without it, a cancel
- * that fails because the order filled meanwhile also drops the replacement,
- * so an edit can never double a position.
+ * `a: true` ("always place") is only sent for reduce-only triggers (see
+ * `sendsAlwaysPlace`). Without it, a cancel that fails because the order
+ * filled meanwhile also drops the replacement, so an edit can never double a
+ * position.
  */
 export async function modifyOpenOrder({
   client,
   order,
   market,
-  edits,
-  midPx
+  edits
 }: {
   client: ExchangeClient | null
   order: EditableOrder
   market: OrderMarket
   edits: { price?: number; size?: number; triggerPx?: number }
-  midPx: number
 }): Promise<boolean> {
   if (!client) return false
   const wire = buildModifiedOrder({ order, assetId: market.assetId, rules: market.rules, edits })
@@ -36,9 +35,7 @@ export async function modifyOpenOrder({
     toast.error(problem)
     return false
   }
-  const px = Number(wire.p)
-  const crosses = midPx > 0 && (wire.b ? px >= midPx : px <= midPx)
-  const alwaysPlace = 'trigger' in wire.t || crosses
+  const alwaysPlace = sendsAlwaysPlace(wire)
 
   const toastId = toast.loading('Updating order...')
   try {

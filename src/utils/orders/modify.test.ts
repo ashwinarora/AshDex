@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildModifiedOrder,
+  isEditableOrder,
   isEditableOrderType,
+  sendsAlwaysPlace,
   triggerKindOf,
   validateModifiedOrder,
   type EditableOrder
@@ -147,5 +149,39 @@ describe('order type helpers', () => {
   it('maps order types to tp/sl', () => {
     expect(triggerKindOf('Take Profit Market')).toBe('tp')
     expect(triggerKindOf('Stop Limit')).toBe('sl')
+  })
+})
+
+describe('isEditableOrder', () => {
+  it('leaves whole-position TP/SL to the position row (the exchange reports its size as 0)', () => {
+    expect(isEditableOrder({ orderType: 'Stop Market', isPositionTpsl: true })).toBe(false)
+    expect(isEditableOrder({ orderType: 'Stop Market', isPositionTpsl: false })).toBe(true)
+    expect(isEditableOrder({ orderType: 'Trailing Stop', isPositionTpsl: false })).toBe(false)
+  })
+})
+
+describe('sendsAlwaysPlace', () => {
+  const rules = { kind: 'perp' as const, szDecimals: 5 }
+  it('never for limits, even one that crosses: a fill meanwhile must not be doubled', () => {
+    const wire = buildModifiedOrder({ order: limit, assetId: 0, rules, edits: { price: 1e9 } })
+    expect(sendsAlwaysPlace(wire)).toBe(false)
+  })
+  it('only for reduce-only triggers, which cannot add to a position', () => {
+    const stop: EditableOrder = {
+      ...limit,
+      orderType: 'Stop Market',
+      isTrigger: true,
+      triggerPx: '70000',
+      tif: null
+    }
+    const build = (reduceOnly: boolean) =>
+      buildModifiedOrder({
+        order: { ...stop, reduceOnly },
+        assetId: 0,
+        rules,
+        edits: { triggerPx: 69000 }
+      })
+    expect(sendsAlwaysPlace(build(true))).toBe(true)
+    expect(sendsAlwaysPlace(build(false))).toBe(false)
   })
 })
