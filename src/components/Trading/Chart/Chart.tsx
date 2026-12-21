@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { RectanglePrimitive } from './RectanglePrimitive'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { useChartHoverStore } from '@/store/ChartHoverStore'
 import { useChartToolsStore, type ChartType, type Indicator } from '@/store/ChartToolsStore'
@@ -136,6 +137,7 @@ const PriceChart = ({ selectedAsset, selectedInterval }: Props) => {
   const liquidationLineRef = useRef<IPriceLine | null>(null)
   const drawingLinesRef = useRef<IPriceLine[]>([])
   const drawingSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
+  const drawingRectsRef = useRef<RectanglePrimitive[]>([])
   const indicatorSeriesRef = useRef<{ ind: Indicator; series: ISeriesApi<SeriesType>[] }[]>([])
   const pendingTrendRef = useRef<{ time: number; price: number } | null>(null)
   const pendingRangeRef = useRef<number | 'all' | null>(null)
@@ -295,6 +297,7 @@ const PriceChart = ({ selectedAsset, selectedInterval }: Props) => {
       positionLineRef.current = null
       liquidationLineRef.current = null
       drawingLinesRef.current = []
+      drawingRectsRef.current = []
     }
     const candleColors = {
       upColor: UP_COLOR,
@@ -794,15 +797,18 @@ const PriceChart = ({ selectedAsset, selectedInterval }: Props) => {
     }
   }, [clearingHouseState, chartReady, selectedAsset, showPositionPnlOnChart, seriesVersion])
 
-  // Drawings: horizontal lines are price lines; trend lines are two-point line series.
+  // Drawings: horizontal lines are price lines; trend lines are two-point line
+  // series; rectangles are primitives on the main series.
   useEffect(() => {
     const chart = chartRef.current
     const series = mainSeriesRef.current
     if (!chartReady || !chart || !series) return
     drawingLinesRef.current.forEach((l) => series.removePriceLine(l))
     drawingSeriesRef.current.forEach((s) => chart.removeSeries(s))
+    drawingRectsRef.current.forEach((r) => series.detachPrimitive(r))
     drawingLinesRef.current = []
     drawingSeriesRef.current = []
+    drawingRectsRef.current = []
     const barTimes = barsRef.current.map((b) => b.time as number)
     for (const d of drawings ?? []) {
       if (d.kind === 'hline') {
@@ -819,7 +825,19 @@ const PriceChart = ({ selectedAsset, selectedInterval }: Props) => {
       } else {
         const a = snapToBar(barTimes, d.from.time)
         const b = snapToBar(barTimes, d.to.time)
-        if (a === null || b === null || a === b) continue
+        if (a === null || b === null) continue
+        // A rectangle may sit on one bar (a thin box); a line needs two.
+        if (d.kind === 'rect') {
+          const rect = new RectanglePrimitive(
+            { time: a, price: d.from.price },
+            { time: b, price: d.to.price },
+            DRAW_COLOR
+          )
+          series.attachPrimitive(rect)
+          drawingRectsRef.current.push(rect)
+          continue
+        }
+        if (a === b) continue
         const pts = [
           { time: a as UTCTimestamp, value: d.from.price },
           { time: b as UTCTimestamp, value: d.to.price }
@@ -899,7 +917,7 @@ const PriceChart = ({ selectedAsset, selectedInterval }: Props) => {
       } else {
         st.addDrawing(coin, {
           id,
-          kind: st.tool === 'ray' ? 'ray' : 'trend',
+          kind: st.tool === 'ray' ? 'ray' : st.tool === 'rect' ? 'rect' : 'trend',
           from: pendingTrendRef.current,
           to: { time, price }
         })

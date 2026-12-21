@@ -104,6 +104,58 @@ test.describe('Chart tools', () => {
     await expect(chart(page)).toHaveAttribute('data-drawings', '0')
   })
 
+  test('a rectangle is drawn from two corners, survives a reload and stays with its coin', async ({
+    page
+  }) => {
+    await openChart(page)
+    const box = (await chart(page).boundingBox())!
+    const inside = {
+      x: Math.round(box.x + box.width * 0.42),
+      y: Math.round(box.y + box.height * 0.35),
+      width: 12,
+      height: 12
+    }
+    const look = async () => {
+      // Keep the crosshair away from the sampled area.
+      await page.mouse.move(box.x + 5, box.y + box.height - 5)
+      return page.screenshot({ clip: inside })
+    }
+    const before = await look()
+    await page.getByTestId('draw-rect').click()
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.25)
+    await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.45)
+    await expect(chart(page)).toHaveAttribute('data-drawings', '1')
+    // The area between the corners is filled.
+    await expect.poll(async () => (await look()).equals(before)).toBe(false)
+    // A new chart type replaces the main series; the rectangle moves with it.
+    await page.getByTestId('chart-type-trigger').click()
+    await page.getByTestId('chart-type-line').click()
+    await expect(page.getByTestId('chart-type-trigger')).toContainText('Line')
+    await expect(chart(page)).toHaveAttribute('data-drawings', '1')
+    const lineBefore = await look()
+    await page.getByTestId('draw-clear').click()
+    await expect.poll(async () => (await look()).equals(lineBefore)).toBe(false)
+    const lineEmpty = await look()
+    await page.getByTestId('draw-rect').click()
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.25)
+    await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.45)
+    await expect(chart(page)).toHaveAttribute('data-drawings', '1')
+    await expect.poll(async () => (await look()).equals(lineBefore)).toBe(true)
+
+    await page.reload()
+    await expect(chart(page)).toHaveAttribute('data-bar-count', '120', { timeout: 15_000 })
+    await expect(chart(page)).toHaveAttribute('data-drawings', '1')
+
+    await page.goto('/ETH')
+    await expect(chart(page)).toHaveAttribute('data-drawings', '0', { timeout: 15_000 })
+    await page.goto('/BTC')
+    await expect(chart(page)).toHaveAttribute('data-bar-count', '120', { timeout: 15_000 })
+    await expect(chart(page)).toHaveAttribute('data-drawings', '1')
+    await page.getByTestId('draw-clear').click()
+    await expect(chart(page)).toHaveAttribute('data-drawings', '0')
+    await expect.poll(async () => (await look()).equals(lineEmpty)).toBe(true)
+  })
+
   test('the funding view shows the history with average and APR', async ({ page }) => {
     await openChart(page)
     await page.getByTestId('chart-view-funding').click()
