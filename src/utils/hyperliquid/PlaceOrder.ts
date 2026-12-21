@@ -25,7 +25,7 @@ export type OrderData = {
 
 type LimitOrder = {
   limit: {
-    tif: 'Alo' | 'Ioc' | 'Gtc'
+    tif: 'Alo' | 'Ioc' | 'Gtc' | 'FrontendMarket'
   }
 }
 

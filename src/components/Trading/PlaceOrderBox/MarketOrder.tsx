@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState, useCallback } from 'react'
+import { useMemo, useState } from 'react'
 import BuyOrSell from './components/BuyOrSell'
 import AmountInput from './components/AmountInput'
 import LeverageMargin from './components/LeverageMargin'
@@ -10,7 +10,9 @@ import AmountInputSpot from './components/AmountInputSpot'
 import TPSL, { TPSLType } from './components/TPSL'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { usePerpTradingAccount } from '@/hooks/usePerpTradingAccount'
-import { MAX_DECIMALS_PERP, MAX_DECIMALS_SPOT } from '@/utils/constants'
+import { marketBoundPrice } from '@/utils/orders/price'
+import { estimateMarketFill } from '@/utils/orders/slippage'
+import { useL2Book } from '@/hooks/useL2Book'
 import { getPerpsUniverseIndex, calculateLiquidationPrice } from '@/utils/utils'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { Toggle } from '@/components/ui/toggle'
@@ -63,43 +65,33 @@ const MarketOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
     }
   }, [perpsMeta, selectedAsset, isSpot, spotMeta])
 
-  const getFormattedPrice = useCallback(() => {
-    const maxDecimals = isSpot ? MAX_DECIMALS_SPOT : MAX_DECIMALS_PERP
-    const allowedDecimals = maxDecimals - szDecimals
+  // Worst acceptable price; sent as FrontendMarket so nothing beyond it rests.
+  const boundPrice = useMemo(
+    () =>
+      marketBoundPrice({
+        referencePx: allMids[selectedAsset],
+        isBuy,
+        slippagePct: slippage,
+        szDecimals,
+        isSpot
+      }),
+    [allMids, selectedAsset, isBuy, slippage, szDecimals, isSpot]
+  )
 
-    const slippageMultiplier = isBuy ? 1 + slippage / 100 : 1 - slippage / 100
-    const rawPrice = (Number(allMids[selectedAsset]) * slippageMultiplier).toString()
-
-    // Split into integer and decimal parts
-    const [intPart, decPart] = rawPrice.split('.')
-
-    // Count significant figures in integer part
-    const intSigFigs = intPart.replace(/^0+/, '').length
-
-    // If integer part has 5 or more significant figures, return just the integer part
-    if (intSigFigs >= 5) {
-      return intPart
+  const book = useL2Book(selectedAsset)
+  // Expected fill from the live book: average-price slippage, and whether the
+  // whole size fits inside the max-slippage bound (the rest would be cancelled).
+  const fillEstimate = useMemo(() => {
+    const size = Number(assetAmount)
+    const mid = Number(allMids[selectedAsset])
+    if (!book || !(size > 0) || !(mid > 0)) return null
+    const [bids, asks] = book.levels
+    const args = { levels: isBuy ? asks : bids, size, isBuy, referencePx: mid }
+    return {
+      expected: estimateMarketFill(args),
+      withinBound: estimateMarketFill({ ...args, boundPx: Number(boundPrice) || undefined })
     }
-
-    // If no decimal part, return the integer as is
-    if (!decPart) {
-      return intPart
-    }
-
-    // For decimal numbers, check total significant figures
-    const totalSigFigs = intSigFigs + decPart.length
-    if (totalSigFigs > 5) {
-      const truncateLength = 5 - intSigFigs
-      if (truncateLength > 0) {
-        return `${intPart}.${decPart.slice(0, truncateLength)}`
-      }
-      return intPart
-    }
-
-    // Handle decimal places restriction
-    const maxAllowedDecimals = Math.min(allowedDecimals, decPart.length)
-    return `${intPart}.${decPart.slice(0, maxAllowedDecimals)}`
-  }, [allMids, selectedAsset, slippage, isBuy, szDecimals, isSpot])
+  }, [book, assetAmount, allMids, selectedAsset, isBuy, boundPrice])
 
   const liquidationPrice = useMemo(() => {
     // BUG-001: previously used getFormattedPrice() as entryPrice. That price
@@ -377,6 +369,19 @@ const MarketOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
             </>
           )}
           <div className={cn('flex justify-between', isRTL && 'flex-row-reverse')}>
+            <p className="text-white/70">{'Slippage'}</p>
+            <p className="text-white" data-testid="market-slippage-estimate">
+              {`Est: ${fillEstimate?.expected.complete ? `${Math.max(0, fillEstimate.expected.slippagePct).toFixed(4)}%` : '—'} / Max: ${slippage.toFixed(2)}%`}
+            </p>
+          </div>
+          {fillEstimate && !fillEstimate.withinBound.complete && (
+            <p className="text-yellow-500" data-testid="market-insufficient-liquidity">
+              {fillEstimate.withinBound.filledSz > 0
+                ? `Only ~${fillEstimate.withinBound.filledSz.toFixed(szDecimals)} can fill within ${slippage}% slippage. The rest will be cancelled.`
+                : `Nothing can fill within ${slippage}% slippage right now.`}
+            </p>
+          )}
+          <div className={cn('flex justify-between', isRTL && 'flex-row-reverse')}>
             <p className="text-white/70">{'Order Value'}</p>
             <p className="text-white">
               {isTradingEnabled ? `$${Number(usdAmount).toFixed(2)}` : 'N/A'}
@@ -390,11 +395,10 @@ const MarketOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
         <OrderButton
           isBuy={isBuy}
           selectedAsset={selectedAsset}
-          limitPrice={getFormattedPrice()}
+          limitPrice={boundPrice}
           assetAmount={assetAmount}
           leverage={leverage}
           isCross={isCross}
-          isPostOnly={false}
           isReduceOnly={isSpot ? false : isReduceOnly}
           tpsl={tpsl}
           isMarket={true}

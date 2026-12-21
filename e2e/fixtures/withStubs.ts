@@ -41,6 +41,13 @@ const REST_TYPE_TO_FIXTURE: Record<string, string> = {
   spotClearinghouseState: 'rest.spotClearinghouseState.json',
   userAbstraction: 'rest.userAbstraction.json',
   l2Book: 'rest.l2Book.BTC.json',
+  // HIP-3: one builder-deployed dex ("xyz") with two markets (hand-written, minimal).
+  perpDexs: 'rest.perpDexs.json',
+  // Chart: funding view and fill markers (hand-written, minimal).
+  fundingHistory: 'rest.fundingHistory.json',
+  userFills: 'rest.userFills.json',
+  perpsAtOpenInterestCap: 'rest.perpsAtOpenInterestCap.json',
+  allPerpMetas: 'rest.allPerpMetas.json',
   // HIP-4 outcome markets (captured by capture-outcomes.ts)
   outcomeMeta: 'rest.outcomeMeta.json',
   outcomeTemplates: 'rest.outcomeTemplates.json',
@@ -57,7 +64,9 @@ const restFixtureFor = (
   const coin = body?.coin ?? body?.req?.coin
   if (type === 'l2Book' && coin?.startsWith('#')) return 'rest.l2Book.outcome.json'
   if (type === 'candleSnapshot') {
-    return coin?.startsWith('#') ? 'rest.candleSnapshot.outcome.json' : undefined
+    if (coin?.startsWith('#')) return 'rest.candleSnapshot.outcome.json'
+    // Synthetic hourly BTC bars around the stub's 79,487 mid (chart specs).
+    return coin === 'BTC' ? 'rest.candleSnapshot.BTC.json' : undefined
   }
   return REST_TYPE_TO_FIXTURE[type]
 }
@@ -137,7 +146,32 @@ const defaultExchangeReply = (body: ExchangeBody) => {
   return { status: 'ok', response: { type: 'default' } }
 }
 
-async function installStubs(page: Page, exchangeStub?: ExchangeStub): Promise<void> {
+/**
+ * Per-spec WebSocket feed for subscriptions the shared fixtures don't cover
+ * (openOrders, trades, …). Return the `data` to push for a subscription, or
+ * null to fall through to the defaults.
+ */
+export type WsStub = (sub: {
+  type?: string
+  coin?: string
+  user?: string
+  dex?: string
+}) => unknown | null
+
+// Every stubbed socket per page (the app may open more than one), so a spec
+// can push a frame later with `pushWs`.
+const openSockets = new WeakMap<Page, { send: (message: string) => void }[]>()
+
+/** Push a WS frame to every socket the page has open (e.g. a later book update). */
+export function pushWs(page: Page, channel: string, data: unknown) {
+  for (const ws of openSockets.get(page) ?? []) ws.send(JSON.stringify({ channel, data }))
+}
+
+async function installStubs(
+  page: Page,
+  exchangeStub?: ExchangeStub,
+  wsStub?: WsStub
+): Promise<void> {
   // ---- REST /info -----------------------------------------------------------
   await page.route(REST_URL_PATTERN, async (route) => {
     const body = route.request().postDataJSON() as {
@@ -198,15 +232,37 @@ async function installStubs(page: Page, exchangeStub?: ExchangeStub): Promise<vo
   // frames to the real server. We WANT full mock, so we never call
   // connectToServer() — the app talks to us and only us.
   await page.routeWebSocket(WS_URL_PATTERN, (ws) => {
+    const sockets = openSockets.get(page) ?? []
+    sockets.push(ws)
+    openSockets.set(page, sockets)
     ws.onMessage((message) => {
-      let frame: { method?: string; subscription?: { type?: string; coin?: string } }
+      let frame: {
+        method?: string
+        subscription?: { type?: string; coin?: string; user?: string; dex?: string }
+      }
       try {
         frame = typeof message === 'string' ? JSON.parse(message) : {}
       } catch {
         return
       }
+      // Ack (un)subscribes the way the server does. Without the ack the SDK
+      // times the request out after 10 s and drops the listener, so anything
+      // pushed later (see `pushWs`) would never reach the app.
+      if (frame.method === 'subscribe' || frame.method === 'unsubscribe') {
+        ws.send(
+          JSON.stringify({
+            channel: 'subscriptionResponse',
+            data: { method: frame.method, subscription: frame.subscription }
+          })
+        )
+      }
       if (frame.method !== 'subscribe') return
       const sub = frame.subscription
+      const custom = sub ? wsStub?.(sub) : null
+      if (sub && custom !== null && custom !== undefined) {
+        ws.send(JSON.stringify({ channel: sub.type, data: custom }))
+        return
+      }
       if (sub?.type === 'allMids') {
         ws.send(JSON.stringify(wsSnapshots.allMids))
       } else if (sub?.type === 'l2Book' && sub.coin === 'BTC') {
@@ -224,6 +280,26 @@ async function installStubs(page: Page, exchangeStub?: ExchangeStub): Promise<vo
         // Reuse the REST [meta, ctxs] tuple — WS pushes the same ctxs shape.
         const [, ctxs] = loadJson<[unknown, unknown]>('rest.metaAndAssetCtxs.json')
         ws.send(JSON.stringify({ channel: 'assetCtxs', data: { ctxs } }))
+      } else if (sub?.type === 'allDexsAssetCtxs') {
+        // Contexts for the stub's one HIP-3 dex (mainnet-like TSLA numbers).
+        const ctx = (midPx: string, markPx: string) => ({
+          funding: '0.0000125',
+          openInterest: '1000.0',
+          prevDayPx: '400.0',
+          dayNtlVlm: '6000000.0',
+          premium: '0.0',
+          oraclePx: markPx,
+          markPx,
+          midPx,
+          impactPxs: [midPx, midPx],
+          dayBaseVlm: '15000.0'
+        })
+        ws.send(
+          JSON.stringify({
+            channel: 'allDexsAssetCtxs',
+            data: { ctxs: [['xyz', [ctx('26807.0', '26807.0'), ctx('409.05', '409.0')]]] }
+          })
+        )
       } else if (sub?.type === 'spotAssetCtxs') {
         const [, ctxs] = loadJson<[unknown, unknown]>('rest.spotMetaAndAssetCtxs.json')
         ws.send(JSON.stringify({ channel: 'spotAssetCtxs', data: ctxs }))
@@ -465,18 +541,23 @@ export async function installVenueAcknowledged(page: Page, venues: string[]): Pr
  *   test('...', async ({ page }) => { await page.goto('/') })
  *
  * Specs that need /exchange to reply with specific errors (e.g. min-notional
- * rejection) can declare a per-test fixture:
+ * rejection), or a WS feed the shared fixtures don't cover, declare a
+ * per-test option. The handler is wrapped in an object because Playwright
+ * treats a bare function passed to `test.use` as a fixture definition:
  *
- *   test.use({ exchangeStub: (body) => ({ status: 200, body: { status: 'err', response: 'Order must have minimum value of $10' } }) })
+ *   test.use({ exchangeStub: { reply: (body) => ({ status: 200, body: { status: 'err', response: 'Order must have minimum value of $10' } }) } })
+ *   test.use({ wsStub: { push: (sub) => (sub.type === 'trades' ? [...] : null) } })
  */
 type StubsFixtures = {
-  exchangeStub?: ExchangeStub
+  exchangeStub?: { reply: ExchangeStub }
+  wsStub?: { push: WsStub }
 }
 
 export const test = base.extend<StubsFixtures>({
   exchangeStub: [undefined, { option: true }],
-  page: async ({ page, exchangeStub }, use) => {
-    await installStubs(page, exchangeStub)
+  wsStub: [undefined, { option: true }],
+  page: async ({ page, exchangeStub, wsStub }, use) => {
+    await installStubs(page, exchangeStub?.reply, wsStub?.push)
     await use(page)
   }
 })

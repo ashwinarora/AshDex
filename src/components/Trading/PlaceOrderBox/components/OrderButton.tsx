@@ -18,6 +18,9 @@ import { getMaxAllowedLeverageForNotional } from '@/utils/hyperliquid/marginTabl
 import { getPerpsUniverseIndex } from '@/utils/utils'
 import { toast } from 'sonner'
 import { normalizeDecimalString } from '@/utils/decimalString'
+import { MARKET_TIF, type LimitTif } from '@/utils/orders/price'
+import { useSettingsStore } from '@/store/SettingsStore'
+import ConfirmOrderModal from './ConfirmOrderModal'
 
 export type StopOrder = {
   isMarket: boolean
@@ -32,12 +35,17 @@ type OrderButtonProps = {
   limitPrice: string
   leverage: number
   isCross: boolean
-  isPostOnly: boolean
+  /** Time-in-force for limit orders. Market orders always send `FrontendMarket`. */
+  tif?: LimitTif
   isReduceOnly: boolean
   tpsl?: TPSLType
   stopOrder?: StopOrder
   isMarket?: boolean
   isError: boolean
+  /** Replaces the default order submit (e.g. trailing stops use their own action). */
+  onSubmit?: () => Promise<void>
+  /** Button text override. */
+  label?: string
 }
 
 const OrderButton = ({
@@ -47,12 +55,14 @@ const OrderButton = ({
   limitPrice,
   leverage,
   isCross,
-  isPostOnly,
+  tif = 'Gtc',
   isReduceOnly,
   tpsl,
   stopOrder,
   isMarket,
-  isError
+  isError,
+  onSubmit,
+  label
 }: OrderButtonProps) => {
   const isConnected = useHasTradingAccount()
   const {
@@ -80,6 +90,8 @@ const OrderButton = ({
   // R2-B12: submit-lock so a rapid double-click can't fire two /exchange
   // POSTs. Cleared in the finally of handlePlaceOrder.
   const [isPending, setIsPending] = useState(false)
+  const confirmOpenOrder = useSettingsStore((s) => s.confirmOpenOrder)
+  const [isConfirming, setIsConfirming] = useState(false)
 
   // Validation logic moved from parent components
   const isInvalid = useMemo(() => {
@@ -101,15 +113,18 @@ const OrderButton = ({
       const isTpslInvalid =
         tpsl?.isTpsl && Number(tpsl.takeProfit) === 0 && Number(tpsl.stopLoss) === 0
 
+      const isTriggerMissing = !!stopOrder && !(Number(stopOrder.triggerPx) > 0)
+
       return (
         formattedLimitPrice === '0' ||
         formattedLimitPrice === '' ||
         formattedAssetAmount === '0' ||
         formattedAssetAmount === '' ||
-        isTpslInvalid
+        isTpslInvalid ||
+        isTriggerMissing
       )
     }
-  }, [limitPrice, assetAmount, tpsl, isSpot])
+  }, [limitPrice, assetAmount, tpsl, isSpot, stopOrder])
 
   if (!isConnected) {
     return (
@@ -136,7 +151,12 @@ const OrderButton = ({
     if (isPending) return
     setIsPending(true)
     try {
+      if (onSubmit) {
+        await onSubmit()
+        return
+      }
       const builder = getOrderBuilder(isMarket)
+      const orderTif = isMarket ? MARKET_TIF : tif
       if (isSpot) {
         if (!spotMeta) return
         await placeSpotOrder({
@@ -146,7 +166,7 @@ const OrderButton = ({
           isBuy,
           limitPrice,
           assetAmount,
-          isPostOnly,
+          tif: orderTif,
           tpsl,
           builder,
           spotKeyToName,
@@ -202,7 +222,7 @@ const OrderButton = ({
           isCross,
           leverage,
           perpsMeta,
-          isPostOnly,
+          tif: orderTif,
           stopOrder,
           isBuy,
           assetAmount,
@@ -220,28 +240,47 @@ const OrderButton = ({
   }
 
   const isDisabled = isInvalid || isError || isPending
+  const priceText = stopOrder
+    ? `${stopOrder.isMarket ? 'Market' : limitPrice} when mark ${stopOrder.tpsl === 'tp' ? 'takes profit' : 'stops'} at ${stopOrder.triggerPx}`
+    : isMarket
+      ? 'Market'
+      : limitPrice
   return (
-    <Button
-      onClick={handlePlaceOrder}
-      className={cn(
-        'w-full font-semibold text-white cursor-pointer',
-        isDisabled
-          ? 'bg-white/10 hover:cursor-not-allowed '
-          : isBuy
-            ? 'bg-green hover:bg-green/80 '
-            : 'bg-red hover:bg-red/80 '
-      )}
-      disabled={isDisabled}
-      variant={isInvalid || isError ? 'destructive' : 'default'}
-      data-testid="preorder-submit"
-    >
-      {/*
+    <>
+      <ConfirmOrderModal
+        isOpen={isConfirming}
+        onClose={() => setIsConfirming(false)}
+        onConfirm={() => {
+          setIsConfirming(false)
+          handlePlaceOrder()
+        }}
+        action={label ?? (isSpot ? (isBuy ? 'Buy' : 'Sell') : isBuy ? 'Long' : 'Short')}
+        isBuy={isBuy}
+        size={`${assetAmount} ${selectedAsset}`}
+        price={priceText}
+      />
+      <Button
+        onClick={() => (confirmOpenOrder ? setIsConfirming(true) : handlePlaceOrder())}
+        className={cn(
+          'w-full font-semibold text-white cursor-pointer',
+          isDisabled
+            ? 'bg-white/10 hover:cursor-not-allowed '
+            : isBuy
+              ? 'bg-green hover:bg-green/80 '
+              : 'bg-red hover:bg-red/80 '
+        )}
+        disabled={isDisabled}
+        variant={isInvalid || isError ? 'destructive' : 'default'}
+        data-testid="preorder-submit"
+      >
+        {/*
         R2-B12: show a spinner while the /exchange POST is in flight so the
         user gets feedback and the button self-disables against double-clicks.
       */}
-      {isPending && <IconLoader2 className="size-4 animate-spin" />}
-      {isSpot ? (isBuy ? 'Buy' : 'Sell') : isBuy ? 'Long' : 'Short'}
-    </Button>
+        {isPending && <IconLoader2 className="size-4 animate-spin" />}
+        {label ?? (isSpot ? (isBuy ? 'Buy' : 'Sell') : isBuy ? 'Long' : 'Short')}
+      </Button>
+    </>
   )
 }
 export default OrderButton

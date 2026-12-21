@@ -1,14 +1,12 @@
 'use client'
 import { useMemo, useState } from 'react'
 import BuyOrSell from './components/BuyOrSell'
-import { OrderData } from '@/utils/hyperliquid/PlaceOrder'
 import { SPOT_DELTA } from '@/utils/constants'
 import { IPlaceOrderProps } from '.'
 import { useAgentApproval } from '@/context/EstablishConnection'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { toast } from 'sonner'
-import { toastSdkError } from '@/lib/toastSdkError'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { IconRefresh, IconChevronDown, IconMinus, IconPlus } from '@tabler/icons-react'
@@ -23,53 +21,20 @@ import { PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Popover } from '@/components/ui/popover'
 import { useShallow } from 'zustand/react/shallow'
 import { useUserFee } from '@/hooks/useUserFee'
-import { toFixedDown } from '@/utils/utils'
 import { useTradingAccount } from '@/hooks/useTradingAccount'
 import { useWalletModal } from '@/context/WalletModalContext'
 import { IconWallet } from '@tabler/icons-react'
-interface Order {
-  price: number
-  size: number
-}
-function calculateScaleOrders(
-  totalUSD: number,
-  startPrice: number,
-  endPrice: number,
-  totalOrders: number,
-  skew: number
-): Order[] {
-  const orders: Order[] = []
-  if (totalOrders === 1) {
-    orders.push({ price: startPrice, size: totalUSD / startPrice })
-    return orders
-  }
-  const prices: number[] = []
-  for (let i = 0; i < totalOrders; i++) {
-    const price = startPrice + (i * (endPrice - startPrice)) / (totalOrders - 1)
-    prices.push(price)
-  }
-  const adjustedSkew = skew * (endPrice / startPrice)
-  const weights: number[] = []
-  for (let i = 0; i < totalOrders; i++) {
-    const weight = 1 + (i * (adjustedSkew - 1)) / (totalOrders - 1)
-    weights.push(weight)
-  }
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
-  for (let i = 0; i < totalOrders; i++) {
-    const allocationUSD = totalUSD * (weights[i] / totalWeight)
-    const assetSize = allocationUSD / prices[i]
-    orders.push({ price: prices[i], size: assetSize })
-  }
-  return orders
-}
-
+import { buildScaleOrders, scaleLegs, validateScaleOrders } from '@/utils/orders/scale'
+import type { LimitTif } from '@/utils/orders/price'
+import TifSelect from './components/TifSelect'
+import { submitScaleOrders } from './components/submitScaleOrders'
 const isMatch = (a: string, b: string): boolean => a.split('-')[0] === b.split('-')[0]
 
 const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
-  const { spotState, spotAssetContext, sdkL1ActionClient } = useHyperliquidStore(
+  const { spotState, allMids, sdkL1ActionClient } = useHyperliquidStore(
     useShallow((state) => ({
       spotState: state.spotState,
-      spotAssetContext: state.spotAssetContext,
+      allMids: state.allMids,
       sdkL1ActionClient: state.sdkL1ActionClient
     }))
   )
@@ -79,6 +44,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
   const [endPrice, setEndPrice] = useState<string>()
   const [totalOrders, setTotalOrders] = useState<number>(10)
   const [sizeSkew, setSizeSkew] = useState<number>(1)
+  const [tif, setTif] = useState<LimitTif>('Gtc')
   const [isBuy, setIsBuy] = useState<boolean>(true)
   const [usdPercent, setUsdPercent] = useState(0)
   const { address } = useTradingAccount()
@@ -92,10 +58,14 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
 
   const maxAllowed = useMemo(() => {
     if (!spotState) return 0
-    return isBuy
-      ? (spotState?.balances?.find((b) => b.coin === 'USDC')?.total ?? 0)
-      : (spotState?.balances?.find((b) => isMatch(b.coin, selectedAssetName))?.total ?? 0)
-  }, [spotState, selectedAssetName, isBuy])
+    // "Total Size" is in USDC on both sides, so a sell's max is the token
+    // balance valued at the mid.
+    if (isBuy) return Number(spotState?.balances?.find((b) => b.coin === 'USDC')?.total ?? 0)
+    const tokens = Number(
+      spotState?.balances?.find((b) => isMatch(b.coin, selectedAssetName))?.total ?? 0
+    )
+    return tokens * (Number(allMids[selectedAsset]) || 0)
+  }, [spotState, selectedAssetName, isBuy, allMids, selectedAsset])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -111,67 +81,36 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
       sizeSkew <= 0
     )
       return
-    const orders = calculateScaleOrders(
-      totalSize,
-      parseFloat(startPrice),
-      parseFloat(endPrice),
-      totalOrders,
-      sizeSkew
-    )
-    const assetIndex =
-      spotAssetContext.findIndex((assets) => assets.coin.includes(selectedAsset)) + SPOT_DELTA
-    const tokenData = spotMeta.tokens.find((token) => token.name === selectedAssetName)
-    const ordersData: OrderData[] = orders.map((order) => ({
-      assetIndex: assetIndex,
-      isBuy: isBuy,
-      price: order.price.toFixed(0),
-      // size: Number(order.size.toFixedDown(tokenData?.szDecimals)).toString(),
-      size: toFixedDown(order.size, tokenData?.szDecimals ?? 0),
+    // Asset id from the spot universe itself. (Indexing the volume-filtered
+    // spotAssetContext list, as before, could point at a different market.)
+    const pair = spotMeta.universe.find((u) => u.name === selectedAsset)
+    if (!pair) return
+    const baseToken = spotMeta.tokens[pair.tokens[0]]
+    const ordersData = buildScaleOrders({
+      legs: scaleLegs({
+        totalUsd: totalSize,
+        startPrice: parseFloat(startPrice),
+        endPrice: parseFloat(endPrice),
+        count: totalOrders,
+        skew: sizeSkew
+      }),
+      assetId: pair.index + SPOT_DELTA,
+      isBuy,
       reduceOnly: false,
-      orderType: {
-        limit: {
-          tif: 'Gtc'
-        }
-      }
-    }))
-    const toastId = toast.loading(`${'Placing'} ${totalOrders} ${'orders'}...`)
-    try {
-      if (!sdkL1ActionClient) return
-      const builder = getOrderBuilder()
-      const placeOrderRes = await sdkL1ActionClient.order({
-        grouping: 'na',
-        builder,
-        orders: ordersData.map((order) => ({
-          a: order.assetIndex,
-          b: order.isBuy,
-          p: order.price,
-          s: order.size,
-          r: order.reduceOnly,
-          t: order.orderType
-        }))
-      })
-      // TODO: Handle the status of all Orders
-      const status = placeOrderRes.response.data.statuses[0]
-      if (typeof status === 'object' && 'error' in status) {
-        toastSdkError(status.error, 'Order placement error', { id: toastId })
-      } else if (typeof status === 'object' && 'filled' in status) {
-        const filled = status.filled
-        const action = isBuy ? 'long' : 'short'
-        const assetName = selectedAsset.split('-')[0]
-        toast.success(
-          `${filled.totalSz} ${assetName} ${action} ${'at an average price of'} ${filled.avgPx}`,
-          {
-            id: toastId
-          }
-        )
-      } else if (typeof status === 'object' && 'resting' in status) {
-        toast.success('Order Placed Successfully', {
-          id: toastId
-        })
-      }
-    } catch (error) {
-      toastSdkError(error, 'Error placing order', { id: toastId })
+      tif,
+      szDecimals: baseToken?.szDecimals ?? 0,
+      isSpot: true
+    })
+    const problem = validateScaleOrders(ordersData, totalOrders)
+    if (problem) {
+      toast.error(problem)
+      return
     }
+    await submitScaleOrders({
+      client: sdkL1ActionClient,
+      orders: ordersData,
+      builder: getOrderBuilder()
+    })
   }
 
   const handleUsdPercentChange = (percent: number) => {
@@ -424,6 +363,9 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
               </div>
             </PopoverContent>
           </Popover>
+        </div>
+        <div className="flex justify-end">
+          <TifSelect value={tif} onChange={setTif} options={['Gtc', 'Alo']} />
         </div>
       </div>
       <div className="w-full h-fit flex flex-col gap-3 my-3">

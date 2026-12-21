@@ -8,10 +8,23 @@ import OrderHistory from './OrderHistory'
 import TradeHistory from './TradeHistory'
 import TwapOrders from './TwapOrders'
 import DepositsWithdrawals from './DepositsWithdrawals'
+import FundingHistory from './FundingHistory'
+import ChaseOrders from './ChaseOrders'
+import { useChaseStore } from '@/store/ChaseStore'
+import { isLive } from '@/utils/chase/state'
 import { useHyperliquidStore, useIsUnified } from '@/store/HyperliquidStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import HistoryToolbar, { type HistoryKind } from './component/HistoryToolbar'
+
+// Tabs that get the filter + CSV toolbar.
+const HISTORY_TABS: Record<string, HistoryKind> = {
+  'Trade History': 'trades',
+  'Funding History': 'funding',
+  'Orders History': 'orders',
+  'Deposits and Withdrawals': 'deposits'
+}
 import { cn } from '@/lib/utils'
 import { Separator } from '@/components/ui/separator'
 import { Toggle } from '@/components/ui/toggle'
@@ -63,6 +76,7 @@ const UserData = () => {
     return baseCount + (hasPerpsUsdc ? 1 : 0)
   }, [spotState?.balances, clearingHouseState?.marginSummary?.accountValue, isUnified])
 
+  const liveChaseCount = useChaseStore((s) => s.chases.filter(isLive).length)
   const tabs = useMemo(() => {
     // Portfolio shows every order; trading routes show only their own market family
     // (`#enc` outcome coins, spot universe keys, everything else = perp).
@@ -116,10 +130,28 @@ const UserData = () => {
               element: <TwapOrders isRTL={isRTL} />
             }
           ]),
+      ...(isSpot || isOutcome
+        ? []
+        : [
+            {
+              header: liveChaseCount > 0 ? `(${liveChaseCount}) Chase` : 'Chase',
+              count: liveChaseCount,
+              element: <ChaseOrders isRTL={isRTL} />
+            }
+          ]),
       {
         header: 'Trade History',
         element: <TradeHistory isRTL={isRTL} />
       },
+      // Funding is a perp concept; hidden on spot and outcome routes.
+      ...(isSpot || isOutcome
+        ? []
+        : [
+            {
+              header: 'Funding History',
+              element: <FundingHistory isRTL={isRTL} />
+            }
+          ]),
       {
         header: 'Orders History',
         element: <OrderHistory isRTL={isRTL} />
@@ -150,7 +182,8 @@ const UserData = () => {
     balanceCount,
     isRTL,
     isHideSmallBalances,
-    twapStates.length
+    twapStates.length,
+    liveChaseCount
   ])
 
   // Default tab: Balances for spot/portfolio, Positions for futures/perps.
@@ -216,6 +249,9 @@ const UserData = () => {
             ))}
           </ToggleGroup>
         </div>
+        {HISTORY_TABS[tabs[activeTab]?.header] && (
+          <HistoryToolbar kind={HISTORY_TABS[tabs[activeTab].header]} />
+        )}
         {(isRTL ? activeTab === tabs.length - 1 : activeTab === 0 && !isMobile) && (
           <Toggle
             className={cn(

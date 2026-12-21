@@ -1,7 +1,6 @@
 'use client'
-import { useMemo, useState, useEffect, useCallback } from 'react'
+import { useMemo, useState, useEffect, useCallback, useRef } from 'react'
 import { useHasTradingAccount } from '@/hooks/useTradingAccount'
-import useIsSpot from '@/hooks/useIsSpot'
 import {
   createColumnHelper,
   flexRender,
@@ -14,7 +13,6 @@ import WalletNotConnected from '@/components/ConnectWalletModal/DisconnectedWall
 import dynamic from 'next/dynamic'
 import { toast } from 'sonner'
 import { toastSdkError } from '@/lib/toastSdkError'
-import { resolveAssetIndex } from '@/utils/resolveAssetIndex'
 import { useAgentApproval } from '@/context/EstablishConnection'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -46,27 +44,39 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { useOrderMarket } from '@/hooks/useOrderMarket'
+import EditableOrderCell from './component/EditableOrderCell'
+import { modifyOpenOrder } from './component/modifyOpenOrder'
+import { chaseEngine } from '@/lib/chaseEngine'
+import PerpCoinLabel from '@/components/Trading/PerpCoinLabel'
+import { isEditableOrderType } from '@/utils/orders/modify'
+import {
+  formatOpenOrderPrice,
+  formatTriggerCondition,
+  openOrderValue
+} from '@/utils/orders/display'
 
 type FrontendOrderWithAssetKey = FrontendOpenOrdersResponse[number] & { assetKey: string }
 
 const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
   const isConnected = useHasTradingAccount()
-  const { sdkL1ActionClient, openOrders, perpsMeta, agentWallet } = useHyperliquidStore(
+  const { sdkL1ActionClient, openOrders, agentWallet } = useHyperliquidStore(
     useShallow((state) => ({
       sdkL1ActionClient: state.sdkL1ActionClient,
       openOrders: state.openOrders,
-      perpsMeta: state.perpsMeta,
       agentWallet: state.agentWallet
     }))
   )
-  const isSpot = useIsSpot()
+  // Resolve each order by its own coin; the route's market kind is wrong on
+  // Portfolio, where perp, spot and outcome orders share one table.
+  const orderMarket = useOrderMarket()
   const marketKind = useMarketKind()
   const isPortfolio = !!usePathname()?.startsWith('/portfolio')
   const outcomeLabel = useOutcomeCoinLabel()
   const { isAgentApproved, currentFeeApproval, openModal: openAgentModal } = useAgentApproval()
   const [sorting, setSorting] = useState<SortingState>([])
   const [mounted, setMounted] = useState(false)
-  const { spotKeyToName, data: spotMeta } = useSpotMeta()
+  const { spotKeyToName } = useSpotMeta()
   const { isTablet, isMobile } = useScreenSize()
 
   useEffect(() => {
@@ -89,11 +99,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
           // that fires for `assetIndex === 0` (SOL sits at perps index 0 on
           // testnet, so every SOL cancel threw "Asset index not found").
           // The shared resolver returns `null` on miss, so `0` passes through.
-          const assetIndex = resolveAssetIndex(row.original.assetKey, {
-            isSpot,
-            perpsUniverse: perpsMeta?.universe,
-            spotUniverse: spotMeta?.universe
-          })
+          const assetIndex = orderMarket(row.original.assetKey)?.assetId ?? null
           if (assetIndex === null) throw new Error('Asset index not found')
           await sdkL1ActionClient.cancel({
             cancels: [
@@ -112,15 +118,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
       }
       cancelOrder()
     },
-    [
-      sdkL1ActionClient,
-      isSpot,
-      spotMeta,
-      perpsMeta,
-      isAgentApproved,
-      openAgentModal,
-      currentFeeApproval
-    ]
+    [sdkL1ActionClient, orderMarket, isAgentApproved, openAgentModal, currentFeeApproval]
   )
 
   const renderCancelButton = useCallback(
@@ -170,11 +168,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
         await sdkL1ActionClient.cancel({
           cancels: allOrders
             .map((order) => {
-              const assetIndex = resolveAssetIndex(order.coin, {
-                isSpot,
-                perpsUniverse: perpsMeta?.universe,
-                spotUniverse: spotMeta?.universe
-              })
+              const assetIndex = orderMarket(order.coin)?.assetId ?? null
               if (assetIndex === null) return
               return {
                 a: assetIndex,
@@ -197,18 +191,50 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
     openAgentModal,
     sdkL1ActionClient,
     openOrders,
-    isSpot,
-    spotMeta,
-    perpsMeta,
+    orderMarket,
+    isPortfolio,
+    marketKind,
     spotKeyToName
   ])
+
+  const canEdit = !!agentWallet && isAgentApproved && currentFeeApproval > 0
+  const submitEdit = useCallback(
+    async (
+      row: FrontendOrderWithAssetKey,
+      edits: { price?: number; size?: number; triggerPx?: number }
+    ) => {
+      // Editing a chase order by hand ends the chase (as on Hyperliquid); the
+      // edited order then stays as a normal limit.
+      if (chaseEngine.isChaseCloid(row.cloid)) {
+        chaseEngine.detachByCloid(row.cloid!, 'The order was edited by hand, so the chase stopped')
+      }
+      const market = orderMarket(row.assetKey)
+      if (!market) {
+        toast.error('Market not found for this order')
+        return false
+      }
+      return modifyOpenOrder({
+        client: sdkL1ActionClient,
+        order: row,
+        market,
+        edits,
+        // Read at submit time: depending on live mids here would rebuild the
+        // columns every tick and remount (and so close) an open edit box.
+        midPx: Number(useHyperliquidStore.getState().allMids[row.assetKey])
+      })
+    },
+    [orderMarket, sdkL1ActionClient]
+  )
 
   const renderCancelAllButton = useCallback(() => {
     // BUG-009: the previous UI was just an unlabelled X icon in the "Action"
     // column header — undiscoverable. Add the text "Cancel all" beside the
     // icon, and disable when there are fewer than 2 open orders (a single
     // order should be cancelled via its own row button, not a bulk action).
-    const disabled = openOrders.length < 2
+    const disabled =
+      openOrders.filter(
+        (order) => isPortfolio || getMarketKind(order.coin, spotKeyToName) === marketKind
+      ).length < 2
     return (
       <div className={cn('flex items-center justify-end gap-2', isRTL && 'flex-row-reverse')}>
         <span className="text-white/70 text-xs">{'Action'}</span>
@@ -227,7 +253,23 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
         </Button>
       </div>
     )
-  }, [handleCancelAll, agentWallet, isAgentApproved, openAgentModal, openOrders.length])
+  }, [
+    handleCancelAll,
+    agentWallet,
+    isAgentApproved,
+    openAgentModal,
+    openOrders,
+    isPortfolio,
+    marketKind,
+    spotKeyToName
+  ])
+
+  // Columns must stay referentially stable: rebuilding them (e.g. on every
+  // openOrders push, which happens continuously while a trailing stop's
+  // trigger moves) remounts every cell and closes any open edit box. Cells
+  // read the latest handlers through this ref instead.
+  const live = useRef({ renderCancelButton, renderCancelAllButton, submitEdit, canEdit })
+  live.current = { renderCancelButton, renderCancelAllButton, submitEdit, canEdit }
 
   const columns = useMemo(
     () => [
@@ -241,7 +283,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
       columnHelper.accessor('coin', {
         id: 'coin',
         header: () => 'Coin',
-        cell: (info) => <>{info.getValue()}</>,
+        cell: (info) => <PerpCoinLabel coin={info.getValue()} />,
         enableSorting: false,
         meta: { label: 'Coin' }
       }),
@@ -265,25 +307,44 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
       columnHelper.accessor('limitPx', {
         id: 'px',
         header: () => 'Price',
-        cell: (info) => (
-          <ReactiveText
-            value={info.getValue()}
-            type="currency"
-            // Outcome shares are priced as probabilities (0.001–0.999, 5 decimals).
-            precision={info.row.original.assetKey.startsWith('#') ? 5 : 2}
-          />
-        ),
+        cell: (info) => {
+          const order = info.row.original
+          if (formatOpenOrderPrice(order) === 'Market') return 'Market'
+          return (
+            <EditableOrderCell
+              testId={`edit-price-${order.oid}`}
+              disabled={!live.current.canEdit || !isEditableOrderType(order.orderType)}
+              initial={String(Number(order.limitPx))}
+              onSubmit={(price) => live.current.submitEdit(order, { price })}
+              display={
+                <ReactiveText
+                  value={info.getValue()}
+                  type="currency"
+                  // Outcome shares are priced as probabilities (0.001–0.999, 5 decimals).
+                  precision={order.assetKey.startsWith('#') ? 5 : 2}
+                />
+              }
+            />
+          )
+        },
         meta: { label: 'Limit Price' }
       }),
       columnHelper.accessor('sz', {
         id: 'sz',
         header: () => 'Size',
-        cell: (info) => (
-          <>
-            <ReactiveText value={info.getValue()} type="number" precision={4} />
-          </>
-        ),
-        meta: { label: 'Original Size' }
+        cell: (info) => {
+          const order = info.row.original
+          return (
+            <EditableOrderCell
+              testId={`edit-size-${order.oid}`}
+              disabled={!live.current.canEdit || !isEditableOrderType(order.orderType)}
+              initial={String(Number(order.sz))}
+              onSubmit={(size) => live.current.submitEdit(order, { size })}
+              display={<ReactiveText value={info.getValue()} type="number" precision={4} />}
+            />
+          )
+        },
+        meta: { label: 'Size' }
       }),
       columnHelper.accessor('origSz', {
         id: 'origSz',
@@ -295,11 +356,7 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
         id: 'orderValue',
         header: () => 'Order Value',
         cell: (info) => (
-          <ReactiveText
-            value={Number(info.getValue()) * Number(info.row.original.limitPx)}
-            type="currency"
-            precision={2}
-          />
+          <ReactiveText value={openOrderValue(info.row.original)} type="currency" precision={2} />
         ),
         meta: { label: 'Order Value' }
       }),
@@ -313,7 +370,20 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
       columnHelper.accessor('triggerCondition', {
         id: 'triggerCondition',
         header: () => 'Trigger',
-        cell: (info) => info.getValue(),
+        cell: (info) => {
+          const order = info.row.original
+          const text = formatTriggerCondition(order)
+          if (!order.isTrigger || !isEditableOrderType(order.orderType)) return text
+          return (
+            <EditableOrderCell
+              testId={`edit-trigger-${order.oid}`}
+              disabled={!live.current.canEdit}
+              initial={String(Number(order.triggerPx))}
+              onSubmit={(triggerPx) => live.current.submitEdit(order, { triggerPx })}
+              display={text}
+            />
+          )
+        },
         enableSorting: false,
         meta: { label: 'Trigger Condition' }
       }),
@@ -321,14 +391,15 @@ const OpenOrders = ({ isRTL }: { isRTL: boolean }) => {
       columnHelper.display({
         id: 'actions',
         header: () => {
-          return renderCancelAllButton()
+          return live.current.renderCancelAllButton()
         },
-        cell: ({ row }) => renderCancelButton(row),
+        cell: ({ row }) => live.current.renderCancelButton(row),
         enableSorting: false,
         meta: { label: 'Actions' }
       })
     ],
-    [renderCancelButton, renderCancelAllButton]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers come from `live`
+    []
   )
 
   const data = useMemo(() => {

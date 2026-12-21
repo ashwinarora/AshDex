@@ -135,6 +135,7 @@ const LimitCloseModal: React.FC<LimitCloseModalProps> = ({ isOpen, onClose, clos
     if (!agentWallet || !position || !perpsMeta) return
 
     const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, position.coin)
+    const assetId = perpsMeta?.universe[assetIndex]?.assetId ?? assetIndex
     const szDecimals = perpsMeta.universe[assetIndex].szDecimals
     const tif = 'Gtc'
     const isBuy = !(Number(position.szi) > 0)
@@ -157,7 +158,7 @@ const LimitCloseModal: React.FC<LimitCloseModalProps> = ({ isOpen, onClose, clos
         builder,
         orders: [
           {
-            a: assetIndex,
+            a: assetId,
             b: isBuy,
             p: formatPrice(Number(price), szDecimals).toString(),
             s: normalizeDecimalString(finalSize),

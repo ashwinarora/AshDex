@@ -4,6 +4,7 @@ import { getPerpsUniverseIndex } from '@/utils/utils'
 import { useEffect, useMemo, useState } from 'react'
 
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
+import { isHip3Coin, splitPerpCoin } from '@/utils/hip3'
 import { usePerpTradingAccount } from '@/hooks/usePerpTradingAccount'
 import {
   DropdownMenu,
@@ -64,15 +65,27 @@ const AmountInput = ({
     return () => clearTimeout(timer)
   }, [percentInputStr, isPercentFocused])
 
-  const { clearingHouseState, perpsMeta } = useHyperliquidStore(
+  const { clearingHouseState, perpsMeta, activeAssetData } = useHyperliquidStore(
     useShallow((state) => ({
       clearingHouseState: state.clearingHouseState,
-      perpsMeta: state.perpsMeta
+      perpsMeta: state.perpsMeta,
+      activeAssetData: state.activeAssetData
     }))
   )
   // Under unified/portfolio-margin the perp `withdrawable` is 0 because the
   // collateral lives in spot. Route through the hook so both modes work.
-  const { withdrawable } = usePerpTradingAccount()
+  const { withdrawable: accountWithdrawable } = usePerpTradingAccount()
+  // HIP-3 dexes keep collateral apart from the main dex (whether it is shared
+  // depends on the dex and account mode), so take the exchange's own
+  // per-market figure for them.
+  const withdrawable = useMemo(() => {
+    if (!isHip3Coin(selectedAsset)) return accountWithdrawable
+    if (activeAssetData?.coin !== selectedAsset) return 0
+    return Number(activeAssetData.availableToTrade[isBuy ? 0 : 1]) || 0
+  }, [selectedAsset, accountWithdrawable, activeAssetData, isBuy])
+
+  // HIP-3 coins (`xyz:TSLA`) show their base symbol as the size unit.
+  const unitLabel = splitPerpCoin(selectedAsset).base
 
   const szDecimals = useMemo(() => {
     const assetIndex = getPerpsUniverseIndex(perpsMeta?.universe || [], selectedAsset)
@@ -200,8 +213,8 @@ const AmountInput = ({
             // (empty / "0" / NaN). Without this, "Max = Infinity BTC" briefly
             // flashes on Futures load before the first mid arrives.
             const px = parseFloat(limitPrice)
-            if (!Number.isFinite(px) || px <= 0) return `— ${selectedAsset}`
-            return `${(maxAllowedUsd / px).toFixed(szDecimals)} ${selectedAsset}`
+            if (!Number.isFinite(px) || px <= 0) return `— ${unitLabel}`
+            return `${(maxAllowedUsd / px).toFixed(szDecimals)} ${unitLabel}`
           })()}
         </label>
       </div>
@@ -215,7 +228,7 @@ const AmountInput = ({
           })()}
           onChange={isInputUsd ? handleUSDChange : handleAssetChange}
           id="preorder-size"
-          aria-label={isInputUsd ? 'Order size in USD' : `Order size in ${selectedAsset}`}
+          aria-label={isInputUsd ? 'Order size in USD' : `Order size in ${unitLabel}`}
           className={cn('flex-1 text-white shrink-0', isRTL ? 'text-start' : 'text-end')}
         />
         <DropdownMenu>
@@ -226,7 +239,7 @@ const AmountInput = ({
               className="text-xs w-16 flex items-center justify-start"
               // className="flex items-center gap-1 ml-auto font-medium text-xs align-middle cursor-pointer"
             >
-              <p className="text-xs flex-1 w-full">{isInputUsd ? 'USD' : selectedAsset}</p>
+              <p className="text-xs flex-1 w-full">{isInputUsd ? 'USD' : unitLabel}</p>
               <IconChevronDown className="size-3" />
             </Button>
           </DropdownMenuTrigger>
@@ -235,7 +248,7 @@ const AmountInput = ({
               <p className="text-xs w-10 text-center">USD</p>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setIsInputUsd(false)}>
-              <p className="text-xs w-10 text-center">{selectedAsset}</p>
+              <p className="text-xs w-10 text-center">{unitLabel}</p>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -8,6 +8,7 @@ import {
 import { zeroAddress, type Hex, type PrivateKeyAccount, Address, type WalletClient } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { create } from 'zustand'
+import { useSettingsStore } from './SettingsStore'
 import { combine } from 'zustand/middleware'
 import { useShallow } from 'zustand/react/shallow'
 import * as hl from '@nktkas/hyperliquid'
@@ -25,6 +26,7 @@ import {
   type TreasuryAgentRecord
 } from '@/utils/treasury/agentKey'
 import { savePersistedTreasury } from '@/utils/treasury/persist'
+import { mergeAssetCtxs, mergePerpMetas, type MergedPerpMeta, type PerpDexInfo } from '@/utils/hip3'
 
 export type AccountAbstractionMode = 'disabled' | 'unifiedAccount' | 'portfolioMargin'
 
@@ -47,7 +49,17 @@ interface HyperliquidState {
   agentWallet: PrivateKeyAccount | null
   allMids: hl.AllMidsResponse
   clearingHouseState: hl.ClearinghouseStateResponse | null
-  perpsMeta: hl.MetaResponse | null
+  /** Merged perp universe: main dex first, then HIP-3 dexes (see utils/hip3). */
+  perpsMeta: MergedPerpMeta | null
+  perpDexes: PerpDexInfo[]
+  /** Raw contexts per source, merged into `perpAssetContext` in universe order. */
+  mainPerpCtxs: hl.AssetCtxsWsEvent['ctxs']
+  dexPerpCtxs: Record<string, hl.AssetCtxsWsEvent['ctxs']>
+  /** Mids for HIP-3 coins (main-dex mids come from the allMids feed). */
+  hip3Mids: Record<string, string>
+  /** Main-dex clearinghouse state and HIP-3 dex states, merged into `clearingHouseState`. */
+  mainClearingHouseState: hl.ClearinghouseStateResponse | null
+  dexClearingHouseStates: Record<string, hl.ClearinghouseStateResponse>
   perpAssetContext: hl.AssetCtxsWsEvent['ctxs']
   spotAssetContext: hl.SpotAssetCtxsWsEvent
   spotState: hl.SpotClearinghouseStateResponse
@@ -83,6 +95,8 @@ interface HyperliquidState {
     activeAssetData: hl.ISubscription[]
     ledgerUpdates?: hl.ISubscription
     assetCtxs?: hl.ISubscription
+    allDexsAssetCtxs?: hl.ISubscription
+    dexMids?: hl.ISubscription
     spotAssetCtxs?: hl.ISubscription
     twapStates?: hl.ISubscription
     outcomeMetaUpdates?: hl.ISubscription
@@ -132,8 +146,52 @@ interface HyperliquidActions {
   getFreshAgentWallet: (address: Address) => PrivateKeyAccount
   subscribeTwapStates: (address: Hex) => Promise<void>
   unsubscribeTwapStates: () => Promise<void>
+  /** Realtime mids for one HIP-3 dex (the selected market's), merged into allMids. */
+  subscribeDexMids: (dex: string) => Promise<void>
+  unsubscribeDexMids: () => Promise<void>
   subscribeOutcomeMetaUpdates: () => Promise<void>
   unsubscribeOutcomeMetaUpdates: () => Promise<void>
+}
+
+// Settings → "Transaction delay protection": an agent-signed action that reaches
+// the exchange more than this late is rejected instead of executing at a stale moment.
+const DELAY_PROTECTION_MS = 10_000
+const delayProtectionExpiry = () =>
+  (useSettingsStore.getState().transactionDelayProtection
+    ? Date.now() + DELAY_PROTECTION_MS
+    : undefined) as unknown as number
+
+/** Mid (or mark) per HIP-3 coin from the per-dex context lists, in universe order. */
+function hip3MidsFrom(
+  universe: MergedPerpMeta['universe'],
+  dexPerpCtxs: Record<string, hl.AssetCtxsWsEvent['ctxs']>
+): Record<string, string> {
+  const mids: Record<string, string> = {}
+  const position: Record<string, number> = {}
+  for (const u of universe) {
+    const dex = u.dex ?? ''
+    if (!dex) continue
+    const i = position[dex] ?? 0
+    position[dex] = i + 1
+    const ctx = dexPerpCtxs[dex]?.[i]
+    const px = ctx?.midPx ?? ctx?.markPx
+    if (px) mids[u.name] = px
+  }
+  return mids
+}
+
+/**
+ * The app reads one clearinghouse state: the main dex's margin summary with
+ * positions from every dex (HIP-3 positions appended).
+ */
+function combineClearinghouse(
+  main: hl.ClearinghouseStateResponse | null,
+  dexStates: Record<string, hl.ClearinghouseStateResponse>
+): hl.ClearinghouseStateResponse | null {
+  const dexPositions = Object.values(dexStates).flatMap((s) => s.assetPositions)
+  if (!main) return null
+  if (dexPositions.length === 0) return main
+  return { ...main, assetPositions: [...main.assetPositions, ...dexPositions] }
 }
 
 // `combine` types `get()` as state only; this lets one action call another.
@@ -159,6 +217,12 @@ const store = combine<HyperliquidState, HyperliquidActions>(
     allMids: {},
     clearingHouseState: null,
     perpsMeta: null,
+    perpDexes: [],
+    mainPerpCtxs: [],
+    dexPerpCtxs: {},
+    hip3Mids: {},
+    mainClearingHouseState: null,
+    dexClearingHouseStates: {},
     perpAssetContext: [],
     spotAssetContext: [],
     spotState: { balances: [] },
@@ -241,7 +305,8 @@ const store = combine<HyperliquidState, HyperliquidActions>(
         agentWallet,
         sdkL1ActionClient: new hl.ExchangeClient({
           transport: state.sdkTransport,
-          wallet: agentWallet
+          wallet: agentWallet,
+          defaultExpiresAfter: delayProtectionExpiry
         })
       }))
     },
@@ -262,10 +327,44 @@ const store = combine<HyperliquidState, HyperliquidActions>(
       const { sdkInfoClient } = get()
       if (!sdkInfoClient) return
       try {
+        // Main dex first so the app is usable immediately…
         const meta = await sdkInfoClient.meta()
-        set({ perpsMeta: meta })
+        set((state) =>
+          state.perpsMeta && state.perpsMeta.dexes.length > 1
+            ? state
+            : { perpsMeta: mergePerpMetas([null], [meta]), perpDexes: [] }
+        )
       } catch (err) {
         console.error('[fetchPerpsMeta] failed', err)
+        return
+      }
+      try {
+        // …then every HIP-3 dex (one call for all metas).
+        const [dexes, metas] = await Promise.all([
+          sdkInfoClient.perpDexs(),
+          sdkInfoClient.allPerpMetas()
+        ])
+        const merged = mergePerpMetas(dexes as Parameters<typeof mergePerpMetas>[0], metas)
+        set((state) => {
+          // HIP-3 contexts may have arrived before the dex metas; price them now.
+          const hip3Mids = {
+            ...state.hip3Mids,
+            ...hip3MidsFrom(merged.universe, state.dexPerpCtxs)
+          }
+          return {
+            perpsMeta: merged,
+            perpDexes: merged.dexes.slice(1),
+            hip3Mids,
+            allMids: { ...state.allMids, ...hip3Mids },
+            perpAssetContext: mergeAssetCtxs(
+              merged.universe,
+              state.mainPerpCtxs,
+              state.dexPerpCtxs
+            ) as hl.AssetCtxsWsEvent['ctxs']
+          }
+        })
+      } catch (err) {
+        console.error('[fetchPerpsMeta] HIP-3 dexes failed', err)
       }
     },
     // Cold-load fallbacks so the UI has real values before the WS subs arrive.
@@ -286,7 +385,14 @@ const store = combine<HyperliquidState, HyperliquidActions>(
       if (!sdkInfoClient || address === zeroAddress) return
       try {
         const chs = await sdkInfoClient.clearinghouseState({ user: address })
-        set((state) => (state.clearingHouseState === null ? { clearingHouseState: chs } : state))
+        set((state) =>
+          state.clearingHouseState === null
+            ? {
+                mainClearingHouseState: chs,
+                clearingHouseState: combineClearinghouse(chs, state.dexClearingHouseStates)
+              }
+            : state
+        )
       } catch (err) {
         console.error('[fetchClearinghouseState] failed', err)
       }
@@ -308,22 +414,54 @@ const store = combine<HyperliquidState, HyperliquidActions>(
       const { sdkSubscriptionClient } = get()
       if (!sdkSubscriptionClient) return
       const sub = await sdkSubscriptionClient.assetCtxs((data) => {
-        set({
-          perpAssetContext: data.ctxs,
+        set((state) => ({
+          mainPerpCtxs: data.ctxs,
+          perpAssetContext: (state.perpsMeta
+            ? mergeAssetCtxs(state.perpsMeta.universe, data.ctxs, state.dexPerpCtxs)
+            : data.ctxs) as hl.AssetCtxsWsEvent['ctxs'],
           lastWebSocketUpdate: Date.now(),
           isWebSocketConnected: true
-        })
+        }))
       })
+      // HIP-3 dexes: one feed for all of them (slower cadence than the main
+      // dex's), also the source of HIP-3 mids for lists and pricing.
+      const dexSub = await sdkSubscriptionClient
+        .allDexsAssetCtxs((data) => {
+          const dexPerpCtxs: Record<string, hl.AssetCtxsWsEvent['ctxs']> = {}
+          for (const [dex, ctxs] of data.ctxs) {
+            if (dex) dexPerpCtxs[dex] = ctxs as hl.AssetCtxsWsEvent['ctxs']
+          }
+          set((state) => {
+            const universe = state.perpsMeta?.universe
+            if (!universe) return { dexPerpCtxs }
+            const hip3Mids = { ...state.hip3Mids, ...hip3MidsFrom(universe, dexPerpCtxs) }
+            return {
+              dexPerpCtxs,
+              hip3Mids,
+              allMids: { ...state.allMids, ...hip3Mids },
+              perpAssetContext: mergeAssetCtxs(
+                universe,
+                state.mainPerpCtxs,
+                dexPerpCtxs
+              ) as hl.AssetCtxsWsEvent['ctxs']
+            }
+          })
+        })
+        .catch((err) => {
+          console.error('[subscribeAssetCtxs] HIP-3 feed failed', err)
+          return undefined
+        })
       set((state) => ({
-        subsManager: { ...state.subsManager, assetCtxs: sub }
+        subsManager: { ...state.subsManager, assetCtxs: sub, allDexsAssetCtxs: dexSub }
       }))
     },
     unsubscribeAssetCtxs: async () => {
       const { subsManager } = get()
       if (!subsManager.assetCtxs) return
       await subsManager.assetCtxs.unsubscribe()
+      await subsManager.allDexsAssetCtxs?.unsubscribe()
       set((state) => ({
-        subsManager: { ...state.subsManager, assetCtxs: undefined }
+        subsManager: { ...state.subsManager, assetCtxs: undefined, allDexsAssetCtxs: undefined }
       }))
     },
     subscribeSpotAssetCtxs: async () => {
@@ -355,7 +493,8 @@ const store = combine<HyperliquidState, HyperliquidActions>(
       if (!sdkSubscriptionClient) return
       const allMidsSub = await sdkSubscriptionClient.allMids((data) => {
         set({
-          allMids: data.mids,
+          // The main feed only carries main-dex (and spot/outcome) mids; keep HIP-3 ones.
+          allMids: { ...get().hip3Mids, ...data.mids },
           lastUpdates: {
             ...get().lastUpdates,
             allMids: Date.now()
@@ -368,6 +507,29 @@ const store = combine<HyperliquidState, HyperliquidActions>(
           allMids: allMidsSub
         }
       }))
+    },
+    subscribeDexMids: async (dex: string) => {
+      const { sdkSubscriptionClient } = get()
+      await actionsOf(get).unsubscribeDexMids()
+      if (!sdkSubscriptionClient || !dex) return
+      try {
+        const sub = await sdkSubscriptionClient.allMids({ dex }, (data) => {
+          set((state) => {
+            const hip3Mids = { ...state.hip3Mids, ...data.mids }
+            return { hip3Mids, allMids: { ...state.allMids, ...data.mids } }
+          })
+        })
+        set((state) => ({ subsManager: { ...state.subsManager, dexMids: sub } }))
+      } catch (err) {
+        console.error('[subscribeDexMids] failed', err)
+      }
+    },
+    unsubscribeDexMids: async () => {
+      const { subsManager } = get()
+      if (!subsManager.dexMids) return
+      const sub = subsManager.dexMids
+      set((state) => ({ subsManager: { ...state.subsManager, dexMids: undefined } }))
+      await sub.unsubscribe().catch(() => {})
     },
     unsubscribeFromAllMids: async () => {
       const { subsManager } = get()
@@ -396,15 +558,29 @@ const store = combine<HyperliquidState, HyperliquidActions>(
               lastUpdates: { ...get().lastUpdates, userState: Date.now() }
             })
           }),
-          sdkSubscriptionClient.clearinghouseState({ user: address }, (data) => {
-            set({
-              clearingHouseState: data.clearinghouseState,
-              lastWebSocketUpdate: Date.now(),
-              isWebSocketConnected: true,
-              lastUpdates: { ...get().lastUpdates, userState: Date.now() }
+          // Every dex in one feed: '' is the main dex (margin summary and
+          // positions), the rest are HIP-3 dexes whose positions are merged in.
+          sdkSubscriptionClient.allDexsClearinghouseState({ user: address }, (data) => {
+            let main: hl.ClearinghouseStateResponse | null = null
+            const dexClearingHouseStates: Record<string, hl.ClearinghouseStateResponse> = {}
+            for (const [dex, state] of data.clearinghouseStates) {
+              if (dex === '') main = state as hl.ClearinghouseStateResponse
+              else dexClearingHouseStates[dex] = state as hl.ClearinghouseStateResponse
+            }
+            set((state) => {
+              const mainState = main ?? state.mainClearingHouseState
+              return {
+                mainClearingHouseState: mainState,
+                dexClearingHouseStates,
+                clearingHouseState: combineClearinghouse(mainState, dexClearingHouseStates),
+                lastWebSocketUpdate: Date.now(),
+                isWebSocketConnected: true,
+                lastUpdates: { ...get().lastUpdates, userState: Date.now() }
+              }
             })
           }),
-          sdkSubscriptionClient.openOrders({ user: address }, (data) => {
+          // ALL_DEXS: open orders on the main dex and every HIP-3 dex.
+          sdkSubscriptionClient.openOrders({ user: address, dex: 'ALL_DEXS' }, (data) => {
             set({
               openOrders: data.orders,
               lastWebSocketUpdate: Date.now(),
@@ -597,6 +773,8 @@ const store = combine<HyperliquidState, HyperliquidActions>(
       set({
         treasury,
         clearingHouseState: null,
+        mainClearingHouseState: null,
+        dexClearingHouseStates: {},
         spotState: { balances: [] },
         openOrders: [],
         activeAssetData: null,
@@ -712,7 +890,8 @@ const store = combine<HyperliquidState, HyperliquidActions>(
       if (!sdkSubscriptionClient || subsManager.outcomeMetaUpdates) return
       try {
         const sub = await sdkSubscriptionClient.outcomeMetaUpdates((data) => {
-          const settled = data.updates.flatMap((u) =>
+          // Frames without `updates` arrive where outcomes are unavailable (seen on mainnet).
+          const settled = (data.updates ?? []).flatMap((u) =>
             'outcomeSettled' in u ? [u.outcomeSettled.outcome] : []
           )
           set((state) => ({

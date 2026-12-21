@@ -249,7 +249,9 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
       }
     }
     const orders: OrderData[] = []
-    const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, tpslAsset.coin)
+    const universeIndex = getPerpsUniverseIndex(perpsMeta.universe, tpslAsset.coin)
+    // Exchange asset id (differs from the universe index for HIP-3 markets).
+    const assetIndex = perpsMeta.universe[universeIndex]?.assetId ?? universeIndex
     const isBuyPosition = Number(tpslAsset.szi) > 0
     if (tpTriggerPrice) {
       const multiplier = isBuyPosition ? 0.92 : 1.08
@@ -258,12 +260,12 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
       const formattedTriggerPrice = getFormattedPrice({
         price: Number(tpTriggerPrice),
         isSpot: false,
-        szDecimals: perpsMeta.universe[assetIndex].szDecimals
+        szDecimals: perpsMeta.universe[universeIndex].szDecimals
       })
       const formattedPrice = getFormattedPrice({
         price: Number(price),
         isSpot: false,
-        szDecimals: perpsMeta.universe[assetIndex].szDecimals
+        szDecimals: perpsMeta.universe[universeIndex].szDecimals
       })
       orders.push({
         assetIndex,
@@ -287,12 +289,12 @@ const TPSL_Cell: React.FC<TPSLCellProps> = ({
       const formattedSlTriggerPrice = getFormattedPrice({
         price: Number(slTriggerPrice),
         isSpot: false,
-        szDecimals: perpsMeta.universe[assetIndex].szDecimals
+        szDecimals: perpsMeta.universe[universeIndex].szDecimals
       })
       const formattedPrice = getFormattedPrice({
         price: Number(price),
         isSpot: false,
-        szDecimals: perpsMeta.universe[assetIndex].szDecimals
+        szDecimals: perpsMeta.universe[universeIndex].szDecimals
       })
       orders.push({
         assetIndex,

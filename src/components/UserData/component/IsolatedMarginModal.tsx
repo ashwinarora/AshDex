@@ -54,8 +54,9 @@ const IsolatedMarginModal: React.FC<IsolatedMarginModalProps> = ({ isOpen, onClo
       if (!sdkL1ActionClient) return
       if (!perpsMeta) return
       const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, asset.coin)
+      const assetId = perpsMeta?.universe[assetIndex]?.assetId ?? assetIndex
       await sdkL1ActionClient.updateIsolatedMargin({
-        asset: assetIndex,
+        asset: assetId,
         isBuy: isBuy,
         ntli: action === 'Add' ? realAmount : -realAmount
       })

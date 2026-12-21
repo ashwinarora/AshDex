@@ -8,7 +8,9 @@ import { Separator } from '@/components/ui/separator'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Toggle } from '@/components/ui/toggle'
-import { IconCheckbox, IconInfoCircle, IconRefresh, IconSquare } from '@tabler/icons-react'
+import { IconCheckbox, IconInfoCircle, IconSquare } from '@tabler/icons-react'
+import TriggerPriceInput from './components/TriggerPriceInput'
+import type { TriggerKind } from '@/utils/orders/trigger'
 import { cn } from '@/lib/utils'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { usePerpTradingAccount } from '@/hooks/usePerpTradingAccount'
@@ -19,8 +21,12 @@ import { MAX_DECIMALS_PERP, MAX_DECIMALS_SPOT } from '@/utils/constants'
 import { calculateLiquidationPrice, getPerpsUniverseIndex } from '@/utils/utils'
 import Fees from './components/Fees'
 
-const StopLimit = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
-  const [stopPrice, setStopPrice] = useState(0)
+const StopLimit = ({
+  selectedAsset,
+  isRTL,
+  kind = 'sl'
+}: IPlaceOrderProps & { kind?: TriggerKind }) => {
+  const [stopPrice, setStopPrice] = useState('')
   const [limitPrice, setLimitPrice] = useState('')
   const [isReduceOnly, setIsReduceOnly] = useState(false)
   const [isBuy, setIsBuy] = useState(true)
@@ -135,30 +141,15 @@ const StopLimit = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           isRTL={isRTL}
         />
         <Separator orientation="horizontal" />
-        <label htmlFor="stopPrice" className={cn('text-xs text-white/70', isRTL && 'text-end')}>
-          {'Stop Price'}
-        </label>
-        <div className={cn('flex w-full gap-3 items-center', isRTL && 'flex-row-reverse')}>
-          <Input
-            type="text"
-            placeholder="0"
-            value={stopPrice}
-            onChange={(e) => setStopPrice(parseFloat(e.target.value) || 0)}
-            className={cn(
-              'w-full flex-1 text-end text-white placeholder:text-white',
-              isRTL && 'text-start'
-            )}
-          />
-          <Button
-            variant="outline"
-            size={'sm'}
-            className="text-xs w-16 bg-transparent hover:bg-transparent"
-            disabled={true}
-          >
-            <IconRefresh className="size-3" />
-            {'Last'}
-          </Button>
-        </div>
+        <TriggerPriceInput
+          label={kind === 'tp' ? 'Take Price' : 'Stop Price'}
+          value={stopPrice}
+          onChange={setStopPrice}
+          selectedAsset={selectedAsset}
+          isBuy={isBuy}
+          kind={kind}
+          isRTL={isRTL}
+        />
         <label htmlFor="limitPrice" className={cn('text-xs text-white/70', isRTL && 'text-end')}>
           {'Limit Price'}
         </label>
@@ -239,15 +230,14 @@ const StopLimit = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           selectedAsset={selectedAsset}
           isBuy={isBuy}
           isCross={isCross}
-          isPostOnly={false}
           isReduceOnly={isReduceOnly}
           leverage={leverage}
           assetAmount={assetAmount}
           limitPrice={limitPrice}
           stopOrder={{
             isMarket: false,
-            tpsl: 'sl',
-            triggerPx: stopPrice
+            tpsl: kind,
+            triggerPx: Number(stopPrice)
           }}
           isError={isError}
         />

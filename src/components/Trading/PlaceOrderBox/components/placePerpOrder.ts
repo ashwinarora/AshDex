@@ -2,8 +2,7 @@ import { ExchangeClient } from '@nktkas/hyperliquid'
 import type { OrderBuilder } from '@/utils/treasury/orderBuilder'
 import type {
   ClearinghouseStateResponse,
-  FrontendOpenOrdersResponse,
-  MetaResponse
+  FrontendOpenOrdersResponse
 } from '@nktkas/hyperliquid/api/info'
 import { TPSLType } from './TPSL'
 import { formatPrice, getPerpsUniverseIndex } from '@/utils/utils'
@@ -12,6 +11,10 @@ import { StopOrder } from './OrderButton'
 import { toast } from 'sonner'
 import { toastSdkError } from '@/lib/toastSdkError'
 import { normalizeDecimalString } from '@/utils/decimalString'
+import type { OrderTif } from '@/utils/orders/price'
+import type { LegLabel } from '@/utils/orders/results'
+import { outcomeOf, reportOrderOutcome } from './reportOrderOutcome'
+import { isIsolatedOnly, type MergedPerpMeta } from '@/utils/hip3'
 
 export const placePerpOrder = async ({
   sdkL1ActionClient,
@@ -19,7 +22,7 @@ export const placePerpOrder = async ({
   isCross,
   leverage,
   perpsMeta,
-  isPostOnly,
+  tif,
   stopOrder,
   isBuy,
   assetAmount,
@@ -34,8 +37,9 @@ export const placePerpOrder = async ({
   selectedAsset: string
   isCross: boolean
   leverage: number
-  perpsMeta: MetaResponse | null
-  isPostOnly: boolean
+  perpsMeta: MergedPerpMeta | null
+  /** Ignored for trigger (stop / take) orders. */
+  tif: OrderTif
   isBuy: boolean
   assetAmount: string
   limitPrice: string
@@ -51,8 +55,10 @@ export const placePerpOrder = async ({
   const assetIndex = getPerpsUniverseIndex(perpsMeta?.universe || [], selectedAsset)
   const assetUniverse = perpsMeta.universe[assetIndex]
   const szDecimals = assetUniverse.szDecimals
-  const tif = isPostOnly ? 'Alo' : 'Gtc'
+  // Exchange asset id: differs from the universe index for HIP-3 markets.
+  const assetId = assetUniverse.assetId ?? assetIndex
   const orders: OrderData[] = []
+  const labels: LegLabel[] = []
   const formattedSize = normalizeDecimalString(assetAmount)
 
   if (stopOrder) {
@@ -68,7 +74,7 @@ export const placePerpOrder = async ({
       ? formatPrice(Number(triggerPx) * marketLimitMultiplier, szDecimals).toString()
       : limitPrice
     orders.push({
-      assetIndex: assetIndex,
+      assetIndex: assetId,
       isBuy: isBuy,
       price: stopLimitPrice,
       size: formattedSize,
@@ -83,7 +89,7 @@ export const placePerpOrder = async ({
     })
   } else {
     orders.push({
-      assetIndex: assetIndex,
+      assetIndex: assetId,
       isBuy: isBuy,
       price: limitPrice,
       size: formattedSize,
@@ -95,12 +101,13 @@ export const placePerpOrder = async ({
       }
     })
   }
+  labels.push('main')
   if (tpsl?.isTpsl) {
     // Use an 8% worst-case buffer for TP/SL market orders, matching Hyperliquid behavior
     const tpslLimitPxMultiplier = isBuy ? 0.92 : 1.08
     if (Number(tpsl.stopLoss) > 0) {
       orders.push({
-        assetIndex: assetIndex,
+        assetIndex: assetId,
         isBuy: !isBuy,
         price: formatPrice(Number(tpsl.stopLoss) * tpslLimitPxMultiplier, szDecimals).toString(),
         size: formattedSize,
@@ -113,10 +120,11 @@ export const placePerpOrder = async ({
           }
         }
       })
+      labels.push('sl')
     }
     if (Number(tpsl.takeProfit) > 0) {
       orders.push({
-        assetIndex: assetIndex,
+        assetIndex: assetId,
         isBuy: !isBuy,
         price: formatPrice(Number(tpsl.takeProfit) * tpslLimitPxMultiplier, szDecimals).toString(),
         size: formattedSize,
@@ -129,17 +137,28 @@ export const placePerpOrder = async ({
           }
         }
       })
+      labels.push('tp')
     }
   }
   const toastId = toast.loading('Loading...')
+  if (!sdkL1ActionClient) {
+    toast.dismiss(toastId)
+    return
+  }
+  let resultOrError: unknown
   try {
-    if (!sdkL1ActionClient) return
     await sdkL1ActionClient.updateLeverage({
-      asset: assetIndex,
-      isCross: isCross,
+      asset: assetId,
+      // Isolated-only (some HIP-3) markets reject cross.
+      isCross: isCross && !isIsolatedOnly(assetUniverse),
       leverage: leverage
     })
-    const placeOrderRes = await sdkL1ActionClient.order({
+  } catch (error) {
+    toastSdkError(error, 'Error updating leverage', { id: toastId })
+    return
+  }
+  try {
+    resultOrError = await sdkL1ActionClient.order({
       grouping: tpsl?.isTpsl ? 'normalTpsl' : 'na',
       builder,
       orders: orders.map((order) => ({
@@ -151,127 +170,91 @@ export const placePerpOrder = async ({
         t: order.orderType
       }))
     })
-    // TODO: Handle the status of all Orders
-    const status = placeOrderRes.response.data.statuses[0]
-    const openOrders: FrontendOpenOrdersResponse = []
-    // BUG-008: an HL `{ error: '...' }` status (min-notional, tick-size,
-    // insufficient margin, post-only-would-fill, etc.) previously fell
-    // through both success branches silently. Surface it as a real toast.
-    if (typeof status === 'object' && 'error' in status) {
-      toastSdkError((status as { error: string }).error, 'Order failed', { id: toastId })
-      return
-    }
-    if (typeof status === 'object' && 'filled' in status) {
-      const filled = status.filled
-      const action = isBuy ? 'long' : 'short'
-      const assetName = selectedAsset.split('-')[0]
-      pushNewPosition({
-        type: 'oneWay',
-        position: {
-          coin: selectedAsset,
-          entryPx: filled.avgPx,
-          leverage: isCross
-            ? { type: 'cross', value: leverage }
-            : { type: 'isolated', value: leverage, rawUsd: '0' },
-          liquidationPx: '',
-          marginUsed: '',
-          maxLeverage: 0,
-          positionValue: (Number(filled.totalSz) * Number(filled.avgPx)).toString(),
-          szi: (Number(formattedSize) * (isBuy ? 1 : -1)).toString(),
-          unrealizedPnl: '',
-          returnOnEquity: '',
-          cumFunding: {
-            allTime: '',
-            sinceOpen: '',
-            sinceChange: ''
-          }
-        }
-      })
-      toast.success(
-        `${filled.totalSz} ${assetName} ${action} at average price of ${filled.avgPx}`,
-        {
-          id: toastId
-        }
-      )
-    } else if (typeof status === 'object' && 'resting' in status) {
-      openOrders.push({
-        oid: status.resting.oid,
-        children: [],
-        cloid: null,
-        triggerPx: '',
-        triggerCondition: 'N/A',
-        isTrigger: false,
-        isPositionTpsl: false,
-        reduceOnly: isReduceOnly,
-        tif: tif,
+  } catch (error) {
+    // The SDK throws when any leg fails, even if the entry filled. Read the
+    // statuses back out of the error before treating it as a failure.
+    resultOrError = error
+  }
+
+  const outcome = outcomeOf(resultOrError, labels)
+  if (!outcome) {
+    toastSdkError(resultOrError, 'Error placing Perp order', { id: toastId })
+    return
+  }
+
+  const assetName = selectedAsset.split('-')[0]
+  const main = reportOrderOutcome({
+    outcome,
+    toastId,
+    requestedSz: formattedSize,
+    assetLabel: assetName,
+    sideLabel: isBuy ? 'Long' : 'Short',
+    limitPrice,
+    isImmediate: !stopOrder && (tif === 'FrontendMarket' || tif === 'Ioc'),
+    restingText: stopOrder
+      ? `${stopOrder.tpsl === 'tp' ? 'Take' : 'Stop'} ${stopOrder.isMarket ? 'Market' : `Limit ${limitPrice}`} ${isBuy ? 'buy' : 'sell'} ${formattedSize} ${assetName} · triggers at ${formatPrice(Number(stopOrder.triggerPx), szDecimals)}`
+      : undefined
+  })
+
+  if (main?.kind === 'filled') {
+    pushNewPosition({
+      type: 'oneWay',
+      position: {
         coin: selectedAsset,
-        side: isBuy ? 'B' : 'A',
-        sz: formattedSize,
-        origSz: formattedSize,
-        limitPx: limitPrice,
-        orderType: 'Limit',
-        timestamp: Date.now()
-      })
-      // BUG-016: include side, size, asset, price, and the order id so the
-      // user can find the order in the Open Orders tab afterwards.
-      const action = isBuy ? 'Long' : 'Short'
-      const assetName = selectedAsset.split('-')[0]
-      toast.success(
-        `${action} ${formattedSize} ${assetName} @ ${limitPrice} · #${status.resting.oid}`,
-        { id: toastId }
-      )
-    }
-    if (typeof status === 'object' && ('resting' in status || 'filled' in status)) {
-      const orderId =
-        'resting' in status
-          ? status.resting.oid
-          : (status as { filled: { oid: number } }).filled.oid
-      if (tpsl?.isTpsl) {
-        const limitPxmultiplier = isBuy ? 0.92 : 1.08 // 8% buffer. Hyperliquid also uses 8% buffer for market orders.
-        if (tpsl.takeProfit > 0) {
-          openOrders.push({
-            oid: orderId + 1, // adds 1 when no SL and 2 when SL is set.
-            children: [],
-            cloid: null,
-            triggerPx: tpsl.takeProfit.toString(),
-            triggerCondition: 'Price Above ' + tpsl.takeProfit,
-            isTrigger: true,
-            isPositionTpsl: false,
-            reduceOnly: true,
-            tif: null,
-            sz: formattedSize,
-            origSz: formattedSize,
-            limitPx: (tpsl.takeProfit * limitPxmultiplier).toString(),
-            coin: selectedAsset,
-            orderType: 'Take Profit Market',
-            side: isBuy ? 'A' : 'B',
-            timestamp: Date.now()
-          })
-        }
-        if (tpsl.stopLoss > 0) {
-          openOrders.push({
-            oid: orderId + openOrders.length, // adds 1 when no SL and 2 when SL is set.
-            children: [],
-            cloid: null,
-            triggerPx: tpsl.stopLoss.toString(),
-            triggerCondition: 'Price Below ' + tpsl.stopLoss,
-            isTrigger: true,
-            isPositionTpsl: false,
-            reduceOnly: true,
-            tif: null,
-            sz: formattedSize,
-            origSz: formattedSize,
-            limitPx: (tpsl.stopLoss * limitPxmultiplier).toString(),
-            coin: selectedAsset,
-            orderType: 'Stop Market',
-            side: isBuy ? 'A' : 'B',
-            timestamp: Date.now()
-          })
+        entryPx: main.avgPx,
+        leverage: isCross
+          ? { type: 'cross', value: leverage }
+          : { type: 'isolated', value: leverage, rawUsd: '0' },
+        liquidationPx: '',
+        marginUsed: '',
+        maxLeverage: 0,
+        positionValue: (Number(main.totalSz) * Number(main.avgPx)).toString(),
+        szi: (Number(main.totalSz) * (isBuy ? 1 : -1)).toString(),
+        unrealizedPnl: '',
+        returnOnEquity: '',
+        cumFunding: {
+          allTime: '',
+          sinceOpen: '',
+          sinceChange: ''
         }
       }
-    }
-    pushNewOpenOrders(openOrders)
-  } catch (error) {
-    toastSdkError(error, 'Error placing Perp order', { id: toastId })
+    })
   }
+
+  // Optimistic rows for legs that came back with a real resting oid. TP/SL
+  // children of a resting entry come back as "waitingForFill" (no oid); the
+  // openOrders WS feed adds them a moment later.
+  const openOrders: FrontendOpenOrdersResponse = []
+  outcome.legs.forEach(({ label, status }, i) => {
+    if (status.kind !== 'resting') return
+    const order = orders[i]
+    const trigger = 'trigger' in order.orderType ? order.orderType.trigger : null
+    openOrders.push({
+      oid: status.oid,
+      children: [],
+      cloid: null,
+      triggerPx: trigger?.triggerPx ?? '',
+      triggerCondition: trigger ? `Triggers at ${trigger.triggerPx}` : 'N/A',
+      isTrigger: !!trigger,
+      isPositionTpsl: false,
+      reduceOnly: order.reduceOnly,
+      tif: trigger ? null : tif,
+      coin: selectedAsset,
+      side: order.isBuy ? 'B' : 'A',
+      sz: order.size,
+      origSz: order.size,
+      limitPx: order.price,
+      orderType: trigger
+        ? label === 'tp' || trigger.tpsl === 'tp'
+          ? trigger.isMarket
+            ? 'Take Profit Market'
+            : 'Take Profit Limit'
+          : trigger.isMarket
+            ? 'Stop Market'
+            : 'Stop Limit'
+        : 'Limit',
+      timestamp: Date.now()
+    })
+  })
+  if (openOrders.length) pushNewOpenOrders(openOrders)
 }

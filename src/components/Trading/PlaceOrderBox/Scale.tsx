@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import BuyOrSell from './components/BuyOrSell'
-import { OrderData } from '@/utils/hyperliquid/PlaceOrder'
 import { getPerpsUniverseIndex } from '@/utils/utils'
 import { cn } from '@/lib/utils'
 
@@ -10,7 +9,6 @@ import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { usePerpTradingAccount } from '@/hooks/usePerpTradingAccount'
 import LeverageMargin from './components/LeverageMargin'
 import { toast } from 'sonner'
-import { toastSdkError } from '@/lib/toastSdkError'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -41,43 +39,10 @@ import { getMaxAllowedLeverageForNotional } from '@/utils/hyperliquid/marginTabl
 import { useTradingAccount } from '@/hooks/useTradingAccount'
 import { useWalletModal } from '@/context/WalletModalContext'
 import { IconWallet } from '@tabler/icons-react'
-interface Order {
-  price: number
-  size: number
-}
-
-function calculateScaleOrdersByUsd(
-  totalUSD: number,
-  startPrice: number,
-  endPrice: number,
-  totalOrders: number,
-  skew: number
-): Order[] {
-  const orders: Order[] = []
-  if (totalOrders === 1) {
-    orders.push({ price: startPrice, size: totalUSD / startPrice })
-    return orders
-  }
-  const prices: number[] = []
-  for (let i = 0; i < totalOrders; i++) {
-    const price = startPrice + (i * (endPrice - startPrice)) / (totalOrders - 1)
-    prices.push(price)
-  }
-  const adjustedSkew = skew * (endPrice / startPrice)
-  const weights: number[] = []
-  for (let i = 0; i < totalOrders; i++) {
-    const weight = 1 + (i * (adjustedSkew - 1)) / (totalOrders - 1)
-    weights.push(weight)
-  }
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
-  for (let i = 0; i < totalOrders; i++) {
-    const allocationUSD = totalUSD * (weights[i] / totalWeight)
-    const assetSize = allocationUSD / prices[i]
-    orders.push({ price: prices[i], size: assetSize })
-  }
-  return orders
-}
-
+import { buildScaleOrders, scaleLegs, validateScaleOrders } from '@/utils/orders/scale'
+import type { LimitTif } from '@/utils/orders/price'
+import TifSelect from './components/TifSelect'
+import { submitScaleOrders } from './components/submitScaleOrders'
 const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
   const { agentWallet, clearingHouseState, allMids, perpsMeta, sdkL1ActionClient } =
     useHyperliquidStore(
@@ -95,6 +60,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
   const [endPrice, setEndPrice] = useState<number>()
   const [totalOrders, setTotalOrders] = useState<number>(2)
   const [sizeSkew, setSizeSkew] = useState<number>(1)
+  const [tif, setTif] = useState<LimitTif>('Gtc')
   const [isBuy, setIsBuy] = useState<boolean>(true)
   const [isReduceOnly, setIsReduceOnly] = useState<boolean>(false)
   const [percent, setPercent] = useState(0)
@@ -129,34 +95,28 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
     if (!agentWallet) return
     if (!currentFeeApproval) return
     if (!totalUsd || !totalAssetSize) return
-    const orders = calculateScaleOrdersByUsd(
-      totalUsd!,
-      startPrice!,
-      endPrice!,
-      totalOrders!,
-      sizeSkew!
-    )
     const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, selectedAsset)
+    const assetId = perpsMeta?.universe[assetIndex]?.assetId ?? assetIndex
     const assetUniverse = perpsMeta.universe[assetIndex]
-    const szDecimals = assetUniverse.szDecimals
-    const ordersData: OrderData[] = orders.map((order) => ({
-      assetIndex: assetIndex,
-      isBuy: isBuy,
-      price: order.price.toFixed(0),
-      size: Number(order.size.toFixed(szDecimals)).toString(),
-      reduceOnly: false,
-      orderType: {
-        limit: {
-          tif: 'Gtc'
-        }
-      }
-    }))
+    if (!assetUniverse) return
+    const ordersData = buildScaleOrders({
+      legs: scaleLegs({
+        totalUsd: totalUsd!,
+        startPrice: startPrice!,
+        endPrice: endPrice!,
+        count: totalOrders!,
+        skew: sizeSkew!
+      }),
+      assetId,
+      isBuy,
+      reduceOnly: isReduceOnly,
+      tif,
+      szDecimals: assetUniverse.szDecimals,
+      isSpot: false
+    })
 
     // Leverage safety: ensure chosen leverage ≤ max allowed for total notional of batch
-    const totalNotional = ordersData.reduce(
-      (sum, od) => sum + Number(od.price) * Number(od.size),
-      0
-    )
+    const totalNotional = ordersData.reduce((sum, od) => sum + Number(od.p) * Number(od.s), 0)
     const maxAllowedLeverage = getMaxAllowedLeverageForNotional({
       perpsMeta,
       assetUniverse,
@@ -169,54 +129,18 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
       return
     }
 
-    if (ordersData.some((item) => Number(item.price) * Number(item.size) < 10)) {
-      console.error(
-        `Minimum order must be at the least $10. One of your order's value is less than $10`
-      )
-      toast.error(`Margin Insufficient`, {
-        description: `One or more individual order's value is less than $10`
-      })
+    const problem = validateScaleOrders(ordersData, totalOrders!)
+    if (problem) {
+      toast.error(problem)
       return
     }
 
-    const toastId = toast.loading(`${'Placing'} ${totalOrders} ${'orders'}...`)
-    try {
-      if (!sdkL1ActionClient) return
-      const builder = getOrderBuilder()
-      const placeOrderRes = await sdkL1ActionClient.order({
-        grouping: 'na',
-        builder,
-        orders: ordersData.map((order) => ({
-          a: order.assetIndex,
-          b: order.isBuy,
-          p: order.price,
-          s: order.size,
-          r: order.reduceOnly,
-          t: order.orderType
-        }))
-      })
-      // TODO: Handle the status of all Orders
-      const status = placeOrderRes.response.data.statuses[0]
-      if (typeof status === 'object' && 'error' in status) {
-        toastSdkError(status.error, 'Order placement error', { id: toastId })
-      } else if (typeof status === 'object' && 'filled' in status) {
-        const filled = status.filled
-        const action = isBuy ? 'long' : 'short'
-        const assetName = selectedAsset.split('-')[0]
-        toast.success(
-          `${filled.totalSz} ${assetName} ${action} ${'at an average price of'} ${filled.avgPx}`,
-          {
-            id: toastId
-          }
-        )
-      } else if (typeof status === 'object' && 'resting' in status) {
-        toast.success('Order Placed Successfully', {
-          id: toastId
-        })
-      }
-    } catch (error) {
-      toastSdkError(error, 'Error placing order', { id: toastId })
-    }
+    await submitScaleOrders({
+      client: sdkL1ActionClient,
+      orders: ordersData,
+      builder: getOrderBuilder(),
+      leverage: isReduceOnly ? undefined : { asset: assetId, value: leverage, isCross }
+    })
   }
 
   const handlePercentChange = (newUsdPercent: number) => {
@@ -443,6 +367,7 @@ const Scale = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
             <p className="text-xs font-semibold">{'Reduce Only'}</p>
             <IconInfoCircle className="size-3" />
           </Toggle>
+          <TifSelect value={tif} onChange={setTif} options={['Gtc', 'Alo']} />
           <Popover>
             <PopoverTrigger asChild>
               <Button

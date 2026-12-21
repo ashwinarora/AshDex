@@ -7,6 +7,13 @@ import StopMarket from './StopMarket'
 import Twap from './components/Twap'
 import useIsSpot from '@/hooks/useIsSpot'
 import ScaleSpot from './ScaleSpot'
+import TrailingStop from './TrailingStop'
+import Chase from './Chase'
+import { useScreenSize } from '@/hooks/useScreenSize'
+import Hip3MarketBar from './components/Hip3MarketBar'
+import OiCapNotice from './components/OiCapNotice'
+import { isHip3Coin } from '@/utils/hip3'
+import { useEffect } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +35,14 @@ export interface IPlaceOrderProps {
 const PlaceOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
   const { activeOrderTab, setActiveOrderTab } = useTradeUIStore()
   const isSpot = useIsSpot()
+  const { isMobile, isTablet } = useScreenSize()
+  // Perp-only order types aren't available on spot; fall back to Market when
+  // the route switches to spot with one selected.
+  useEffect(() => {
+    if (isSpot && !['LIMIT', 'MARKET', 'SCALE', 'TWAP'].includes(activeOrderTab)) {
+      setActiveOrderTab('MARKET')
+    }
+  }, [isSpot, activeOrderTab, setActiveOrderTab])
   const renderTabContent = () => {
     switch (activeOrderTab) {
       case 'LIMIT':
@@ -44,6 +59,14 @@ const PlaceOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
         return <StopLimit selectedAsset={selectedAsset} isRTL={isRTL} />
       case 'STOP_MARKET':
         return <StopMarket selectedAsset={selectedAsset} isRTL={isRTL} />
+      case 'TAKE_LIMIT':
+        return <StopLimit key="take" kind="tp" selectedAsset={selectedAsset} isRTL={isRTL} />
+      case 'CHASE':
+        return <Chase selectedAsset={selectedAsset} isRTL={isRTL} />
+      case 'TRAILING_STOP':
+        return <TrailingStop selectedAsset={selectedAsset} isRTL={isRTL} />
+      case 'TAKE_MARKET':
+        return <StopMarket key="take" kind="tp" selectedAsset={selectedAsset} isRTL={isRTL} />
       case 'TWAP':
         return <Twap selectedAsset={selectedAsset} isRTL={isRTL} />
       default:
@@ -57,9 +80,14 @@ const PlaceOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
         { value: 'TWAP', label: 'TWAP' }
       ]
     : [
+        // Chase runs in the browser tab; like Hyperliquid, desktop only.
+        ...(isMobile || isTablet ? [] : [{ value: 'CHASE', label: 'Chase' }]),
         { value: 'SCALE', label: 'Scale' },
         { value: 'STOP_LIMIT', label: 'Stop Limit' },
         { value: 'STOP_MARKET', label: 'Stop Market' },
+        { value: 'TAKE_LIMIT', label: 'Take Limit' },
+        { value: 'TAKE_MARKET', label: 'Take Market' },
+        { value: 'TRAILING_STOP', label: 'Trailing Stop' },
         { value: 'TWAP', label: 'TWAP' }
       ]
 
@@ -138,6 +166,8 @@ const PlaceOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           </DropdownMenu>
         )}
       </div>
+      {!isSpot && isHip3Coin(selectedAsset) && <Hip3MarketBar coin={selectedAsset} />}
+      {!isSpot && <OiCapNotice coin={selectedAsset} />}
       <div className="flex-1 w-full">{renderTabContent()}</div>
     </div>
   )

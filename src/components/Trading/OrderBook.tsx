@@ -27,6 +27,9 @@ import { useScreenSize } from '@/hooks/useScreenSize'
 import { useShallow } from 'zustand/react/shallow'
 import clsx from 'clsx'
 import { useTradeUIStore } from '@/store/TradeUIStore'
+import TradesTape from './TradesTape'
+import { splitPerpCoin } from '@/utils/hip3'
+import { useSettingsStore } from '@/store/SettingsStore'
 
 interface IOrderBookProps {
   selectedAsset: string
@@ -36,7 +39,72 @@ interface IOrderBookProps {
   isRTL: boolean
 }
 
-const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
+/** Switch between the book and the trades tape; both sit in the same panel. */
+const BookTabs = ({
+  view,
+  onChange,
+  isRTL
+}: {
+  view: 'book' | 'trades'
+  onChange: (view: 'book' | 'trades') => void
+  isRTL: boolean
+}) => (
+  <div className={clsx('flex items-center gap-3', isRTL && 'flex-row-reverse')}>
+    {(['book', 'trades'] as const).map((v) => {
+      const label = v === 'book' ? 'Order Book' : 'Trades'
+      const active = view === v
+      return active ? (
+        <h1 key={v} className="text-white text-sm font-semibold">
+          {label}
+        </h1>
+      ) : (
+        <button
+          key={v}
+          type="button"
+          className="text-white/50 text-sm font-semibold hover:text-white"
+          data-testid={`book-tab-${v}`}
+          onClick={() => onChange(v)}
+        >
+          {label}
+        </button>
+      )
+    })}
+  </div>
+)
+
+const OrderBook = (props: IOrderBookProps) => {
+  const [view, setView] = useState<'book' | 'trades'>('book')
+  // The book stays mounted while Trades is shown: remounting it re-subscribes
+  // to l2Book, and the SDK shares that subscription with other listeners, so
+  // no fresh snapshot arrives until the next book change (slow on quiet markets).
+  return (
+    <>
+      {view === 'trades' && (
+        <TradesTape
+          coin={props.selectedAsset}
+          assetLabel={props.assetLabel}
+          isRTL={props.isRTL}
+          header={
+            <div className="px-2">
+              <BookTabs view="trades" onChange={setView} isRTL={props.isRTL} />
+            </div>
+          }
+        />
+      )}
+      <div className={view === 'trades' ? 'hidden' : 'contents'}>
+        <OrderBookView {...props} onShowTrades={() => setView('trades')} />
+      </div>
+    </>
+  )
+}
+
+const OrderBookView = ({
+  selectedAsset,
+  isRTL,
+  assetLabel,
+  onShowTrades
+}: IOrderBookProps & { onShowTrades: () => void }) => {
+  const animateDepth = useSettingsStore((st) => st.animateOrderBook)
   const { sdkSubscriptionClient, allMids } = useHyperliquidStore(
     useShallow((state) => ({
       sdkSubscriptionClient: state.sdkSubscriptionClient,
@@ -69,7 +137,8 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
   const handleOrderRowClick = (price: string, size: string) => {
     if (!price) return
     setRequestedLimitPrice(price)
-    if (size) setRequestedAssetAmount(size)
+    // Settings → "Clicking a level also sets the size".
+    if (size && useSettingsStore.getState().orderBookClickSetsSize) setRequestedAssetAmount(size)
     setActiveOrderTab('LIMIT')
   }
 
@@ -205,6 +274,8 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
   const maxSellCumulative = barData?.sells[0]?.cumulative ?? 0
   const maxBuyCumulative = barData?.buys[barData.buys.length - 1]?.cumulative ?? 0
   const maxCumulative = Math.max(maxSellCumulative, maxBuyCumulative)
+  // Settings → "Animate order book": depth bars glide instead of jumping.
+  const depthTransition = animateDepth ? 'width 200ms ease-out' : undefined
 
   useEffect(() => {
     if (!selectedAsset) return
@@ -266,6 +337,9 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
     }
     return (
       <div className="flex flex-col p-1 gap-1 bg-secondary rounded-md items-center justify-start w-full h-96">
+        <div className="w-full px-1">
+          <BookTabs view="book" onChange={(v) => v === 'trades' && onShowTrades()} isRTL={isRTL} />
+        </div>
         <div className="flex items-center justify-between w-full h-12 px-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -307,7 +381,9 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
                 <p className="text-xs flex-1 w-full">
                   {showPriceInUSD
                     ? 'USD'
-                    : (assetLabel ?? spotKeyToName.get(selectedAsset) ?? selectedAsset)}
+                    : (assetLabel ??
+                      spotKeyToName.get(selectedAsset) ??
+                      splitPerpCoin(selectedAsset).base)}
                 </p>
                 <IconChevronDown className="size-3" />
               </Button>
@@ -326,7 +402,9 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
                 }}
               >
                 <p className="text-xs w-full text-center">
-                  {assetLabel ?? spotKeyToName.get(selectedAsset) ?? selectedAsset}
+                  {assetLabel ??
+                    spotKeyToName.get(selectedAsset) ??
+                    splitPerpCoin(selectedAsset).base}
                 </p>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -365,7 +443,10 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
                       'bg-green/20 h-full',
                       index === barData?.buys.length - 1 ? 'rounded-bl-md md:rounded-bl-none' : ''
                     )}
-                    style={{ width: `${(buy.cumulative / maxCumulative) * 100}%` }}
+                    style={{
+                      width: `${(buy.cumulative / maxCumulative) * 100}%`,
+                      transition: depthTransition
+                    }}
                   ></div>
                 </div>
               </div>
@@ -402,7 +483,10 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
                   <div className="absolute last:rounded-br-md md:last:rounded-br-none flex items-center justify-start top-0 z-0 left-0 w-full h-full">
                     <div
                       className="bg-red/20 h-full"
-                      style={{ width: `${(sell.cumulative / maxCumulative) * 100}%` }}
+                      style={{
+                        width: `${(sell.cumulative / maxCumulative) * 100}%`,
+                        transition: depthTransition
+                      }}
                     ></div>
                   </div>
                 </div>
@@ -421,7 +505,7 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
       <div
         className={clsx('flex justify-between items-center px-2', isRTL ? 'flex-row-reverse' : '')}
       >
-        <h1 className="text-white text-sm font-semibold">{'Order Book'}</h1>
+        <BookTabs view="book" onChange={(v) => v === 'trades' && onShowTrades()} isRTL={isRTL} />
         <ToggleGroup
           size={'sm'}
           type="single"
@@ -495,7 +579,9 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
               <p className="text-xs flex-1 w-full">
                 {showPriceInUSD
                   ? 'USD'
-                  : (assetLabel ?? spotKeyToName.get(selectedAsset) ?? selectedAsset)}
+                  : (assetLabel ??
+                    spotKeyToName.get(selectedAsset) ??
+                    splitPerpCoin(selectedAsset).base)}
               </p>
               <IconChevronDown className="size-3" />
             </Button>
@@ -514,7 +600,9 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
               }}
             >
               <p className="text-xs w-full text-center">
-                {assetLabel ?? spotKeyToName.get(selectedAsset) ?? selectedAsset}
+                {assetLabel ??
+                  spotKeyToName.get(selectedAsset) ??
+                  splitPerpCoin(selectedAsset).base}
               </p>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -529,14 +617,14 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
           {'Amount'} (
           {showPriceInUSD
             ? 'USD'
-            : (assetLabel ?? spotKeyToName.get(selectedAsset) ?? selectedAsset)}
+            : (assetLabel ?? spotKeyToName.get(selectedAsset) ?? splitPerpCoin(selectedAsset).base)}
           )
         </p>
         <p className="font-medium text-xs text-end">
           {'Total'} (
           {showPriceInUSD
             ? 'USD'
-            : (assetLabel ?? spotKeyToName.get(selectedAsset) ?? selectedAsset)}
+            : (assetLabel ?? spotKeyToName.get(selectedAsset) ?? splitPerpCoin(selectedAsset).base)}
           )
         </p>
       </div>
@@ -629,7 +717,10 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
                 <div className="absolute flex items-center justify-end top-0 z-0 left-0 w-full h-full">
                   <div
                     className="bg-red/20 h-full"
-                    style={{ width: `${(sell.cumulative / maxCumulative) * 100}%` }}
+                    style={{
+                      width: `${(sell.cumulative / maxCumulative) * 100}%`,
+                      transition: depthTransition
+                    }}
                   ></div>
                 </div>
               </div>
@@ -726,7 +817,10 @@ const OrderBook = ({ selectedAsset, isRTL, assetLabel }: IOrderBookProps) => {
                     'bg-green/20 h-full',
                     index === barData?.buys.length - 1 ? 'rounded-b-md' : ''
                   )}
-                  style={{ width: `${(buy.cumulative / maxCumulative) * 100}%` }}
+                  style={{
+                    width: `${(buy.cumulative / maxCumulative) * 100}%`,
+                    transition: depthTransition
+                  }}
                 ></div>
               </div>
             </div>

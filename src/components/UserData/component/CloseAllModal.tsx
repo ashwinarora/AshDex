@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Button } from '@/components/ui/button'
+import HoldButton from '@/components/ui/hold-button'
+import { useSettingsStore } from '@/store/SettingsStore'
 import { useUserFee } from '@/hooks/useUserFee'
 import { useAgentApproval } from '@/context/EstablishConnection'
 import { cn } from '@/lib/utils'
@@ -22,6 +24,8 @@ import { IconWallet } from '@tabler/icons-react'
 import { useTradingAccount } from '@/hooks/useTradingAccount'
 import { useWalletModal } from '@/context/WalletModalContext'
 import { normalizeDecimalString } from '@/utils/decimalString'
+import { DEFAULT_MARKET_SLIPPAGE_PCT, MARKET_TIF, marketBoundPrice } from '@/utils/orders/price'
+import { outcomeOf } from '@/components/Trading/PlaceOrderBox/components/reportOrderOutcome'
 
 interface CloseAllModalProps {
   isOpen: boolean
@@ -30,6 +34,7 @@ interface CloseAllModalProps {
 
 const CloseAllModal: React.FC<CloseAllModalProps> = ({ isOpen, onClose }) => {
   const [selected, setSelected] = useState<'market' | 'limit'>('market')
+  const holdToCloseAll = useSettingsStore((st) => st.holdToCloseAll)
   const isRTL = false
   const { clearingHouseState, agentWallet, allMids, sdkL1ActionClient, perpsMeta } =
     useHyperliquidStore(
@@ -49,39 +54,42 @@ const CloseAllModal: React.FC<CloseAllModalProps> = ({ isOpen, onClose }) => {
     if (!agentWallet || !clearingHouseState?.assetPositions || !perpsMeta || !sdkL1ActionClient)
       return
     const toastId = toast.loading('Closing all positions...')
-    try {
-      const orders: OrderData[] = clearingHouseState.assetPositions.map((posObj) => {
-        const pos = posObj.position
-        const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, pos.coin)
-        const szDecimals = perpsMeta.universe[assetIndex].szDecimals
-        const isBuy = !(Number(pos.szi) > 0)
-        const absSize = Math.abs(Number(pos.szi)).toFixed(szDecimals)
-        const mid = allMids[pos.coin]
-        let price: number
-        if (selected === 'market') {
-          price = isBuy ? Number(mid) * 1.1 : Number(mid) * 0.9
-        } else {
-          price = Number(mid)
-        }
-        return {
-          assetIndex: assetIndex,
-          isBuy: isBuy,
-          reduceOnly: true,
-          price: formatPrice(price, szDecimals).toString(),
-          size: normalizeDecimalString(absSize),
-          orderType: {
-            limit: {
-              tif: 'Gtc'
-            }
+    const positions = clearingHouseState.assetPositions.map((p) => p.position)
+    const orders: OrderData[] = positions.map((pos) => {
+      const assetIndex = getPerpsUniverseIndex(perpsMeta.universe, pos.coin)
+      const assetId = perpsMeta?.universe[assetIndex]?.assetId ?? assetIndex
+      const szDecimals = perpsMeta.universe[assetIndex].szDecimals
+      const isBuy = !(Number(pos.szi) > 0)
+      const absSize = Math.abs(Number(pos.szi)).toFixed(szDecimals)
+      const mid = allMids[pos.coin]
+      // Market: FrontendMarket with Hyperliquid's 8% bound, so an unfilled
+      // remainder is cancelled. Limit: a resting GTC order at the mid.
+      const price =
+        selected === 'market'
+          ? marketBoundPrice({
+              referencePx: mid,
+              isBuy,
+              slippagePct: DEFAULT_MARKET_SLIPPAGE_PCT,
+              szDecimals
+            })
+          : formatPrice(Number(mid), szDecimals).toString()
+      return {
+        assetIndex: assetId,
+        isBuy: isBuy,
+        reduceOnly: true,
+        price,
+        size: normalizeDecimalString(absSize),
+        orderType: {
+          limit: {
+            tif: selected === 'market' ? MARKET_TIF : 'Gtc'
           }
         }
-      })
-      // const orderRes = await placeOrder(agentWallet, isTestnet, hyperliquidAxios, {
-      //   grouping: 'na',
-      //   orders: orders
-      // })
+      }
+    })
+    let resultOrError: unknown
+    try {
       const builder = getOrderBuilder(true)
-      const orderRes = await sdkL1ActionClient.order({
+      resultOrError = await sdkL1ActionClient.order({
         grouping: 'na',
         builder,
         orders: orders.map((order) => ({
@@ -93,19 +101,35 @@ const CloseAllModal: React.FC<CloseAllModalProps> = ({ isOpen, onClose }) => {
           t: order.orderType
         }))
       })
-      const status = orderRes.response.data.statuses[0]
-      if (typeof status === 'object' && 'error' in status) {
-        onClose()
-        toastSdkError(status.error, 'Close all positions error', { id: toastId })
-      } else if (typeof status === 'object' && 'filled' in status) {
-        onClose()
-        toast.success('All positions closed successfully', {
-          id: toastId
-        })
-      }
     } catch (error) {
-      onClose()
-      toastSdkError(error, 'Error closing all positions', { id: toastId })
+      resultOrError = error
+    }
+    onClose()
+    const outcome = outcomeOf(
+      resultOrError,
+      positions.map((p) => p.coin)
+    )
+    if (!outcome) {
+      toastSdkError(resultOrError, 'Error closing all positions', { id: toastId })
+      return
+    }
+    // One line per position, so a partial failure is visible per market.
+    const failed = outcome.legs.filter((l) => l.status.kind === 'error')
+    const done = outcome.legs.length - failed.length
+    if (failed.length === 0) {
+      toast.success(
+        selected === 'market'
+          ? `Closed ${done} position${done === 1 ? '' : 's'}`
+          : `Placed ${done} close order${done === 1 ? '' : 's'} at mid`,
+        { id: toastId }
+      )
+    } else {
+      toast.error(`${failed.length} of ${outcome.legs.length} closes failed`, {
+        id: toastId,
+        description: failed
+          .map((l) => `${l.label}: ${l.status.kind === 'error' ? l.status.message : ''}`)
+          .join('\n')
+      })
     }
   }
 
@@ -150,9 +174,14 @@ const CloseAllModal: React.FC<CloseAllModalProps> = ({ isOpen, onClose }) => {
             {'Enable Trading'}
           </Button>
         ) : (
-          <Button onClick={handleCloseAll} disabled={!isAgentApproved || currentFeeApproval === 0}>
+          <HoldOrClick
+            hold={holdToCloseAll}
+            onConfirm={handleCloseAll}
+            disabled={!isAgentApproved || currentFeeApproval === 0}
+          >
             {selected === 'market' ? 'Confirm Market Close' : 'Confirm Limit Close at Mid Price'}
-          </Button>
+            {holdToCloseAll ? ' (hold)' : ''}
+          </HoldOrClick>
         )}
         <DialogFooter>
           <span className="text-red text-xs text-center w-full">
@@ -166,3 +195,25 @@ const CloseAllModal: React.FC<CloseAllModalProps> = ({ isOpen, onClose }) => {
 }
 
 export default CloseAllModal
+
+/** The Close All confirm: a plain button, or press-and-hold when Settings asks for it. */
+const HoldOrClick = ({
+  hold,
+  onConfirm,
+  disabled,
+  children
+}: {
+  hold: boolean
+  onConfirm: () => void
+  disabled?: boolean
+  children: React.ReactNode
+}) =>
+  hold ? (
+    <HoldButton onConfirm={onConfirm} disabled={disabled} data-testid="close-all-confirm">
+      {children}
+    </HoldButton>
+  ) : (
+    <Button onClick={onConfirm} disabled={disabled} data-testid="close-all-confirm">
+      {children}
+    </Button>
+  )

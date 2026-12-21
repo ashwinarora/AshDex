@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useShallow } from 'zustand/react/shallow'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
+import { isIsolatedOnly } from '@/utils/hip3'
 
 interface MarginModeProps {
   isCross: boolean
@@ -19,18 +20,27 @@ interface MarginModeProps {
 }
 
 const MarginMode = ({ setIsCross, isCross, isRTL, selectedAsset }: MarginModeProps) => {
-  const { activeAssetData } = useHyperliquidStore(
+  const { activeAssetData, perpsMeta } = useHyperliquidStore(
     useShallow((state) => ({
-      activeAssetData: state.activeAssetData
+      activeAssetData: state.activeAssetData,
+      perpsMeta: state.perpsMeta
     }))
   )
   const [isEdited, setIsEdited] = useState<boolean>(false)
+  // Some HIP-3 markets only allow isolated margin.
+  const isolatedOnly = isIsolatedOnly(perpsMeta?.universe.find((u) => u.name === selectedAsset))
 
   useEffect(() => {
+    if (isolatedOnly) {
+      setIsCross(false)
+      return
+    }
     if (!activeAssetData) return
+    // Ignore a stale event for the previously selected market.
+    if (selectedAsset && activeAssetData.coin !== selectedAsset) return
     if (isEdited) return
     setIsCross(activeAssetData.leverage.type === 'cross' ? true : false)
-  }, [activeAssetData])
+  }, [activeAssetData, isolatedOnly, selectedAsset])
 
   useEffect(() => {
     setIsEdited(false)
@@ -52,12 +62,13 @@ const MarginMode = ({ setIsCross, isCross, isRTL, selectedAsset }: MarginModePro
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuItem
+            disabled={isolatedOnly}
             onClick={() => {
               setIsCross(true)
               setIsEdited(true)
             }}
           >
-            {'Cross'}
+            {isolatedOnly ? 'Cross (not available on this market)' : 'Cross'}
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => {

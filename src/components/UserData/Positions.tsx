@@ -22,13 +22,18 @@ import LeverageModal from './component/LeverageModal'
 import {
   IconPencil,
   IconChevronDown,
-  IconX,
   IconSelector,
   IconChevronUp,
-  IconChartBar
+  IconChartBar,
+  IconShare
 } from '@tabler/icons-react'
 import IsolatedMarginModal from './component/IsolatedMarginModal'
 import CloseAllModal from './component/CloseAllModal'
+import TrailingStopModal from './component/TrailingStopModal'
+import ReversePositionModal from './component/ReversePositionModal'
+import SharePnlModal from './component/SharePnlModal'
+import { positionTpsl } from '@/utils/orders/display'
+import PerpCoinLabel from '@/components/Trading/PerpCoinLabel'
 import ReactiveText from '@/components/reactive-text'
 import type { ClearinghouseStateResponse } from '@nktkas/hyperliquid/api/info'
 import {
@@ -41,12 +46,6 @@ import {
 } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import { Separator } from '@/components/ui/separator'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -80,6 +79,14 @@ const Positions = ({ isRTL }: IPositionsProps) => {
   const [isolatedMarginAsset, setIsolatedMarginAsset] =
     useState<ClearinghouseStateResponse['assetPositions'][number]['position']>()
   const [isCloseAllModalOpen, setIsCloseAllModalOpen] = useState(false)
+  const [trailingPosition, setTrailingPosition] =
+    useState<ClearinghouseStateResponse['assetPositions'][number]['position']>()
+  const [reversePosition, setReversePosition] =
+    useState<ClearinghouseStateResponse['assetPositions'][number]['position']>()
+  const [sharePosition, setSharePosition] =
+    useState<ClearinghouseStateResponse['assetPositions'][number]['position']>()
+  // Re-render rows when open orders change, so the TP/SL column stays current.
+  useHyperliquidStore((state) => state.openOrders)
 
   const { isTablet, isMobile } = useScreenSize()
   useEffect(() => {
@@ -124,7 +131,7 @@ const Positions = ({ isRTL }: IPositionsProps) => {
                   router.push(`/${coin}`)
                 }}
               >
-                {coin || ''}
+                <PerpCoinLabel coin={coin || ''} />
               </Button>
               <Button
                 variant="outline"
@@ -158,7 +165,12 @@ const Positions = ({ isRTL }: IPositionsProps) => {
           <ReactiveText
             value={info.getValue()}
             type="number"
-            precision={4}
+            // The coin's own lot size: a fixed 4 shows 0.00099 BTC as 0.0010.
+            precision={
+              useHyperliquidStore
+                .getState()
+                .perpsMeta?.universe.find((u) => u.name === info.row.original.coin)?.szDecimals ?? 4
+            }
             isStatic={true}
             suffix={info.row.original.coin}
           />
@@ -176,26 +188,51 @@ const Positions = ({ isRTL }: IPositionsProps) => {
         meta: { label: 'Mark Price' },
         cell: (info) => <MarkPxDisplay asset={info.row.original.coin} />
       }),
-      helper.accessor('cumFunding.allTime', {
-        id: 'cumFunding.allTime',
-        header: () => 'Funding PnL',
-        meta: { label: 'Funding PnL' }
+      helper.accessor('cumFunding.sinceOpen', {
+        id: 'cumFunding.sinceOpen',
+        header: () => 'Funding',
+        meta: { label: 'Funding' },
+        // cumFunding counts funding *paid*; show it as P&L (paid = negative),
+        // the way Hyperliquid's app does.
+        cell: (info) => {
+          const pnl = -Number(info.getValue() || 0)
+          return (
+            <span className={cn(pnl > 0 ? 'text-green' : pnl < 0 ? 'text-red' : 'text-white')}>
+              {`${pnl < 0 ? '-' : ''}$${Math.abs(pnl).toFixed(2)}`}
+            </span>
+          )
+        }
       }),
 
       helper.accessor('unrealizedPnl', {
         id: 'unrealizedPnl',
-        header: () => 'Unrealized PnL',
-        meta: { label: 'Unrealized PnL' },
-        cell: (info) => (
-          <ReactiveText
-            value={info.getValue()}
-            type="currency"
-            precision={2}
-            suffix={'USD'}
-            currency={''}
-            isStatic={true}
-          />
-        )
+        header: () => 'PNL (ROE %)',
+        meta: { label: 'PNL (ROE %)' },
+        cell: (info) => {
+          const pnl = Number(info.getValue() || 0)
+          const roe = Number(info.row.original.returnOnEquity || 0) * 100
+          return (
+            <span
+              data-testid="position-pnl"
+              className={cn(
+                'inline-flex items-center gap-1',
+                pnl > 0 ? 'text-green' : pnl < 0 ? 'text-red' : 'text-white'
+              )}
+            >
+              {`${pnl < 0 ? '-' : '+'}$${Math.abs(pnl).toFixed(2)} (${roe >= 0 ? '+' : ''}${roe.toFixed(1)}%)`}
+              <button
+                type="button"
+                aria-label="Share PnL"
+                title="Share PnL"
+                data-testid="position-share"
+                className="text-white/50 hover:text-white"
+                onClick={() => setSharePosition(info.row.original)}
+              >
+                <IconShare className="size-3.5" />
+              </button>
+            </span>
+          )
+        }
       }),
       helper.accessor('liquidationPx', {
         id: 'liquidationPx',
@@ -252,81 +289,94 @@ const Positions = ({ isRTL }: IPositionsProps) => {
         }
       }),
       helper.display({
-        id: 'status',
-        header: () => 'Status',
-        cell: () => {
+        id: 'tpsl',
+        header: () => 'TP/SL',
+        meta: { label: 'TP/SL' },
+        cell: (info) => {
+          const { tp, sl, extra } = positionTpsl(
+            useHyperliquidStore.getState().openOrders,
+            info.row.original.coin
+          )
           return (
-            <span className="bg-green/20 px-2 py-1 rounded-md font-medium text-green text-xs">
-              {'Open'}
+            <span className="inline-flex items-center gap-1" data-testid="position-tpsl">
+              <span>{`${tp ?? '--'} / ${sl ?? '--'}`}</span>
+              {extra > 0 && <span className="text-white/50">{`+${extra}`}</span>}
+              <button
+                type="button"
+                aria-label="Edit TP/SL"
+                className="text-white/50 hover:text-primary"
+                onClick={() => {
+                  if (!agentWallet || !isAgentApproved) return openAgentModal()
+                  setTpslAsset(info.row.original)
+                  setIsTPSLModalOpen(true)
+                }}
+              >
+                <IconPencil className="size-3" />
+              </button>
             </span>
           )
-        },
-        meta: { label: 'Status' }
+        }
       }),
       helper.display({
         id: 'tp_sl',
         header: () => (
           <div className="flex items-center justify-end gap-2">
-            <span className="text-white/70 text-xs">{'Action'}</span>
             <Button
               onClick={() => {
                 if (!agentWallet || !isAgentApproved) return openAgentModal()
                 setIsCloseAllModalOpen(true)
               }}
-              variant={'outline'}
-              className="!py-1 !px-1 text-xs w-fit h-fit flex items-center justify-between gap-1"
+              variant={'link'}
+              className="p-0 h-fit text-xs text-primary"
+              data-testid="close-all-positions"
             >
-              <IconX className="size-3" />
+              {'Close All'}
             </Button>
           </div>
         ),
         cell: ({ row }) => {
+          const guard = (open: () => void) => () => {
+            if (!agentWallet || !isAgentApproved) return openAgentModal()
+            open()
+          }
+          const actions: [string, () => void][] = [
+            [
+              'Limit',
+              () => {
+                setClosingAsset(row.original.coin)
+                setIsLimitCloseModalOpen(true)
+              }
+            ],
+            [
+              'Market',
+              () => {
+                setClosingAsset(row.original.coin)
+                setIsMarketCloseModalOpen(true)
+              }
+            ],
+            ['Trailing', () => setTrailingPosition(row.original)],
+            ['Reverse', () => setReversePosition(row.original)]
+          ]
           return (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            <div className="flex items-center justify-end gap-3">
+              {actions.map(([label, open]) => (
                 <Button
-                  variant={'outline'}
-                  className="!py-1 !px-2 text-xs w-full h-fit flex items-center justify-between gap-1"
+                  key={label}
+                  variant="link"
+                  className="p-0 h-fit text-xs text-primary"
+                  data-testid={`position-${label.toLowerCase()}`}
+                  onClick={guard(open)}
                 >
-                  {'More'} <IconChevronDown className="size-3" />
+                  {label}
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() => {
-                    if (!agentWallet || !isAgentApproved) return openAgentModal()
-                    setTpslAsset(row.original)
-                    setIsTPSLModalOpen(true)
-                  }}
-                >
-                  <span>{'Set TP/SL'}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    if (!agentWallet || !isAgentApproved) return openAgentModal()
-                    setClosingAsset(row.original.coin)
-                    setIsLimitCloseModalOpen(true)
-                  }}
-                >
-                  <span>{'Close on Limit'}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    if (!agentWallet || !isAgentApproved) return openAgentModal()
-                    setClosingAsset(row.original.coin)
-                    setIsMarketCloseModalOpen(true)
-                  }}
-                >
-                  <span>{'Close on Market'}</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              ))}
+            </div>
           )
         },
-        meta: { label: 'TP/SL' }
+        meta: { label: 'Close' }
       })
     ],
-    [helper, isAgentApproved, currentFeeApproval, openAgentModal, isTablet, isMobile]
+    [helper, isAgentApproved, currentFeeApproval, openAgentModal, isTablet, isMobile, agentWallet]
   )
 
   const tableData = useMemo(() => {
@@ -523,6 +573,17 @@ const Positions = ({ isRTL }: IPositionsProps) => {
           isOpen={!!agentWallet && isAgentApproved && isCloseAllModalOpen}
           onClose={() => setIsCloseAllModalOpen(false)}
         />
+        <TrailingStopModal
+          isOpen={!!agentWallet && isAgentApproved && !!trailingPosition}
+          onClose={() => setTrailingPosition(undefined)}
+          position={trailingPosition}
+        />
+        <ReversePositionModal
+          isOpen={!!agentWallet && isAgentApproved && !!reversePosition}
+          onClose={() => setReversePosition(undefined)}
+          position={reversePosition}
+        />
+        <SharePnlModal position={sharePosition} onClose={() => setSharePosition(undefined)} />
       </div>
     )
   }
@@ -637,6 +698,17 @@ const Positions = ({ isRTL }: IPositionsProps) => {
         isOpen={!!agentWallet && isAgentApproved && isCloseAllModalOpen}
         onClose={() => setIsCloseAllModalOpen(false)}
       />
+      <TrailingStopModal
+        isOpen={!!agentWallet && isAgentApproved && !!trailingPosition}
+        onClose={() => setTrailingPosition(undefined)}
+        position={trailingPosition}
+      />
+      <ReversePositionModal
+        isOpen={!!agentWallet && isAgentApproved && !!reversePosition}
+        onClose={() => setReversePosition(undefined)}
+        position={reversePosition}
+      />
+      <SharePnlModal position={sharePosition} onClose={() => setSharePosition(undefined)} />
     </div>
   )
 }

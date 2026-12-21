@@ -23,6 +23,8 @@ import { useShallow } from 'zustand/react/shallow'
 import Fees from './components/Fees'
 import { useTradeUIStore } from '@/store/TradeUIStore'
 import { useSpotMeta } from '@/hooks/useSpotMeta'
+import TifSelect from './components/TifSelect'
+import type { LimitTif } from '@/utils/orders/price'
 import { useAgentApproval } from '@/context/EstablishConnection'
 
 const LimitOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
@@ -39,7 +41,7 @@ const LimitOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
   const [usdAmount, setUsdAmount] = useState<string>('')
   const [isCross, setIsCross] = useState<boolean>(true)
   const [leverage, setLeverage] = useState<number>(1)
-  const [isPostOnly, setIsPostOnly] = useState<boolean>(false)
+  const [tif, setTif] = useState<LimitTif>('Gtc')
   const [isReduceOnly, setIsReduceOnly] = useState<boolean>(false)
   const isSpot = useIsSpot()
   const [tpsl, setTpsl] = useState<TPSLType>({
@@ -69,14 +71,17 @@ const LimitOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
   // very likely crosses. Exact-mid is treated as maker-friendly to avoid
   // false positive warnings (in practice mid is midway between bid and
   // ask, so an order at mid rests without crossing).
-  const wouldCrossSpread = useMemo(() => {
-    if (isSpot) return false
+  // How far the limit sits through the mid, in % (0 when it doesn't cross).
+  // Applies to spot too: a mistyped spot limit fills just as badly.
+  const crossPct = useMemo(() => {
     const price = Number(limitPrice)
     const mid = Number(allMids[selectedAsset])
-    if (!Number.isFinite(price) || price <= 0) return false
-    if (!Number.isFinite(mid) || mid <= 0) return false
-    return isBuy ? price > mid : price < mid
-  }, [limitPrice, allMids, selectedAsset, isBuy, isSpot])
+    if (!Number.isFinite(price) || price <= 0) return 0
+    if (!Number.isFinite(mid) || mid <= 0) return 0
+    const pct = ((isBuy ? price - mid : mid - price) / mid) * 100
+    return pct > 0 ? pct : 0
+  }, [limitPrice, allMids, selectedAsset, isBuy])
+  const wouldCrossSpread = crossPct > 0
 
   // R3-B15: describe the mismatch when reduce-only is on but the picked
   // direction adds to the existing position. Rendered as a helper line
@@ -341,16 +346,7 @@ const LimitOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
               />
             </PopoverContent>
           </Popover>
-          <Toggle
-            size={'sm'}
-            className={cn('bg-white/10', isRTL && 'w-full')}
-            pressed={isPostOnly}
-            onPressedChange={setIsPostOnly}
-          >
-            {isPostOnly ? <IconCheckbox className="size-3" /> : <IconSquare className="size-3" />}
-            <p className="text-xs font-semibold">{'Post Only'}</p>
-            <IconInfoCircle className="size-3" />
-          </Toggle>
+          <TifSelect value={tif} onChange={setTif} className={cn(isRTL && 'w-full')} />
         </div>
         <Separator orientation="horizontal" />
         <div className="flex w-full flex-col gap-2 text-xs">
@@ -389,8 +385,18 @@ const LimitOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           UI), so this is informational.
         */}
         {wouldCrossSpread && (
-          <p className="text-yellow-500 text-xs" data-testid="marketable-limit-warning">
-            {'This limit will fill immediately as a taker (crosses the current spread).'}
+          <p
+            className={cn(
+              'text-xs',
+              crossPct > 3 && tif !== 'Alo' ? 'text-red' : 'text-yellow-500'
+            )}
+            data-testid="marketable-limit-warning"
+          >
+            {tif === 'Alo'
+              ? 'This post-only (ALO) order crosses the spread and will be rejected.'
+              : crossPct > 3
+                ? `This limit is ${crossPct.toFixed(1)}% ${isBuy ? 'above' : 'below'} the mid price. It fills immediately and can execute up to that price — check for a typo.`
+                : 'This limit will fill immediately as a taker (crosses the current spread).'}
           </p>
         )}
         <OrderButton
@@ -400,7 +406,7 @@ const LimitOrder = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
           assetAmount={assetAmount}
           leverage={leverage}
           isCross={isCross}
-          isPostOnly={isPostOnly}
+          tif={tif}
           isReduceOnly={isSpot ? false : isReduceOnly}
           tpsl={tpsl}
           isError={isError}
