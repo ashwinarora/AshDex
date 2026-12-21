@@ -39,7 +39,14 @@ export async function modifyOpenOrder({
   const wire = buildModifiedOrder({ order, assetId: market.assetId, rules: market.rules, edits })
   const problem = validateModifiedOrder(wire, market.rules)
   if (problem) {
-    toast.error(problem)
+    // Unlike new orders (sent; Hyperliquid decides), an edit is checked here:
+    // when the exchange refuses the new version it cancels the old one too
+    // (live testnet: a $12 order edited to $4 was gone afterwards).
+    toast.error(
+      /\$10/.test(problem)
+        ? `${problem}. Hyperliquid would cancel this order instead of editing it`
+        : problem
+    )
     return false
   }
 

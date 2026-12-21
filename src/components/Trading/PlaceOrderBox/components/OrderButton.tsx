@@ -42,14 +42,15 @@ type OrderButtonProps = {
   tpsl?: TPSLType
   stopOrder?: StopOrder
   isMarket?: boolean
-  isError: boolean
   /** Replaces the default order submit (e.g. trailing stops use their own action). */
   onSubmit?: () => Promise<void>
   /** Button text override. */
   label?: string
-  /** The size is above the account's max (forms where isError means exactly that). */
+  /** The size is above the account's max: a warning, the order can still be sent. */
   overMax?: boolean
-  /** A form-specific reason the order can't go (e.g. nothing to fill against). */
+  /** The form can't build a valid order (e.g. a missing chase distance). */
+  blocked?: boolean
+  /** A form-specific warning (e.g. nothing to fill against); the order can still be sent. */
   blockReason?: string | null
 }
 
@@ -65,10 +66,10 @@ const OrderButton = ({
   tpsl,
   stopOrder,
   isMarket,
-  isError,
   onSubmit,
   label,
   overMax = false,
+  blocked = false,
   blockReason = null
 }: OrderButtonProps) => {
   const isConnected = useHasTradingAccount()
@@ -246,7 +247,8 @@ const OrderButton = ({
     }
   }
 
-  // Say why the order can't go, instead of a silently disabled button or an exchange rejection.
+  // Rules Hyperliquid enforces ($10 minimum, max size, nothing to fill against)
+  // are warnings: every well-formed order is sent and the exchange decides.
   const positionSize = Math.abs(
     Number(
       clearingHouseState?.assetPositions?.find((p) => p.position.coin === selectedAsset)?.position
@@ -260,15 +262,20 @@ const OrderButton = ({
     positionSize: isSpot ? 0 : positionSize,
     overMax
   })
-  // Blocked states the form can't show elsewhere.
+  // Incomplete forms are the only thing that blocks the button.
   const formReason =
     tpsl?.isTpsl && !(Number(tpsl.takeProfit) > 0) && !(Number(tpsl.stopLoss) > 0)
       ? 'Enter a take-profit or stop-loss price, or clear TP/SL'
       : stopOrder && !(Number(stopOrder.triggerPx) > 0) && Number(assetAmount) > 0
         ? 'Enter a trigger price'
         : null
-  const reason = problem ?? blockReason ?? formReason
-  const isDisabled = isInvalid || isError || isPending || !!problem || !!blockReason
+  // Live testnet: a limit above the max is refused ("Insufficient margin"), but
+  // a market order above it fills what the margin allows and cancels the rest.
+  const warning =
+    overMax && isMarket
+      ? 'Above your max: Hyperliquid fills only what your margin allows'
+      : (problem ?? blockReason)
+  const isDisabled = isInvalid || isPending || blocked
   const priceText = stopOrder
     ? `${stopOrder.isMarket ? 'Market' : limitPrice} when mark ${stopOrder.tpsl === 'tp' ? 'takes profit' : 'stops'} at ${stopOrder.triggerPx}`
     : isMarket
@@ -299,7 +306,7 @@ const OrderButton = ({
               : 'bg-red hover:bg-red/80 '
         )}
         disabled={isDisabled}
-        variant={isInvalid || isError ? 'destructive' : 'default'}
+        variant={isInvalid ? 'destructive' : 'default'}
         data-testid="preorder-submit"
       >
         {/*
@@ -309,11 +316,15 @@ const OrderButton = ({
         {isPending && <IconLoader2 className="size-4 animate-spin" />}
         {label ?? (isSpot ? (isBuy ? 'Buy' : 'Sell') : isBuy ? 'Long' : 'Short')}
       </Button>
-      {reason && (
+      {formReason ? (
         <p className="w-full text-center text-xs text-red" data-testid="order-problem">
-          {reason}
+          {formReason}
         </p>
-      )}
+      ) : warning ? (
+        <p className="w-full text-center text-xs text-yellow-500" data-testid="order-problem">
+          {warning}
+        </p>
+      ) : null}
     </>
   )
 }

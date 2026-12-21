@@ -92,8 +92,11 @@ export function validateTrailingStop({
   if (retracement.mode === 'px' && markPx > 0 && !isBuy && retracement.value >= markPx)
     return 'Retracement must be smaller than the current price'
   if (!(size > 0)) return 'Enter a size'
-  if (markPx > 0 && size * markPx < 10) return 'Order value must be at least $10'
   if (activationPx != null && activationPx !== 0 && !(activationPx > 0))
     return 'Activation price must be positive'
+  // Last: an exchange rule, which the form shows as a warning and still sends.
+  if (markPx > 0 && size * markPx < 10) return TRAILING_MIN_VALUE_PROBLEM
   return null
 }
+
+export const TRAILING_MIN_VALUE_PROBLEM = 'Order value must be at least $10'

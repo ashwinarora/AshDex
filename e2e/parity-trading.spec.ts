@@ -202,6 +202,108 @@ test.describe('Order size', () => {
   })
 })
 
+// Every well-formed order goes to Hyperliquid, which decides; the app only
+// warns about the rules it knows the exchange enforces.
+test.describe('Orders the exchange may refuse are still sent', () => {
+  test('a limit under $10 warns, then sends', async ({ page }) => {
+    await installPosition(page)
+    await openConnected(page)
+    await page.getByRole('radio', { name: 'Limit' }).click()
+    await page.getByLabel('Order size in BTC').fill('0.0001')
+    await expect(page.getByTestId('order-problem')).toContainText('Minimum order value is $10')
+    const req = exchangeRequest(page, 'order')
+    await page.getByTestId('preorder-submit').click()
+    expect((bodyOf(await req).action.orders as { s: string }[])[0].s).toBe('0.0001')
+  })
+
+  test('a market order above the max warns, then sends', async ({ page }) => {
+    await installPosition(page)
+    await openConnected(page)
+    await page.getByLabel('Order size in BTC').fill('1')
+    await expect(page.getByTestId('order-problem')).toContainText(/max/i)
+    const req = exchangeRequest(page, 'order')
+    await page.getByTestId('preorder-submit').click()
+    expect((bodyOf(await req).action.orders as { s: string }[])[0].s).toBe('1')
+  })
+
+  test('a scale whose orders are each under $10 warns, then sends them all', async ({ page }) => {
+    await installPosition(page)
+    await openConnected(page)
+    await pickAdvanced(page, 'SCALE')
+    await page.getByLabel('Start price').fill('70000')
+    await page.getByLabel('End price').fill('71000')
+    await page.getByLabel('Total size', { exact: true }).fill('25')
+    await page.getByRole('button', { name: 'Order Count' }).click()
+    await page.getByLabel('Order count').fill('5')
+    await page.keyboard.press('Escape')
+    const req = exchangeRequest(page, 'order')
+    await page.getByRole('button', { name: /Scale Buy/ }).click()
+    expect(bodyOf(await req).action.orders as unknown[]).toHaveLength(5)
+    await expect(page.getByText(/at least \$10/)).toBeVisible()
+  })
+
+  test('a scale above the max sends', async ({ page }) => {
+    await installPosition(page)
+    await openConnected(page)
+    await pickAdvanced(page, 'SCALE')
+    await page.getByLabel('Start price').fill('70000')
+    await page.getByLabel('End price').fill('71000')
+    await page.getByLabel('Total size', { exact: true }).fill('100000')
+    await page.getByRole('button', { name: 'Order Count' }).click()
+    await page.getByLabel('Order count').fill('5')
+    await page.keyboard.press('Escape')
+    const req = exchangeRequest(page, 'order')
+    await page.getByRole('button', { name: /Scale Buy/ }).click()
+    expect(bodyOf(await req).action.orders as unknown[]).toHaveLength(5)
+  })
+
+  test.describe('on an empty book', () => {
+    test.use({
+      wsStub: {
+        push: (sub: Sub) =>
+          sub.type === 'l2Book' ? { coin: sub.coin, time: 1, levels: [[], []] } : null
+      }
+    })
+    test('a market order with nothing to fill against warns, then sends', async ({ page }) => {
+      await installPosition(page)
+      await page.route(/api\.hyperliquid(-testnet)?\.xyz\/info/, async (route) => {
+        const body = route.request().postDataJSON() as { type?: string; coin?: string } | null
+        if (body?.type !== 'l2Book') return route.fallback()
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ coin: body.coin, time: 1, levels: [[], []] })
+        })
+      })
+      await installConnectedWallet(page)
+      await installAgentApproval(page)
+      await page.goto('/BTC')
+      await expectWalletConnected(page)
+      await page.getByLabel('Order size in BTC').fill('0.001')
+      await expect(page.getByTestId('order-problem')).toContainText('Nothing to fill against')
+      const req = exchangeRequest(page, 'order')
+      await page.getByTestId('preorder-submit').click()
+      expect((bodyOf(await req).action.orders as { s: string }[])[0].s).toBe('0.001')
+    })
+  })
+
+  test('a TWAP under $100 sends', async ({ page }) => {
+    await installPosition(page)
+    await openConnected(page)
+    await pickAdvanced(page, 'TWAP')
+    await page.getByLabel('Order size in BTC').fill('0.001')
+    await page.getByLabel('Min(s)').fill('30')
+    const req = exchangeRequest(page, 'twapOrder')
+    await page.getByTestId('twap-submit').click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /Buy|Long/ })
+      .last()
+      .click()
+    expect((bodyOf(await req).action.twap as { s: string }).s).toBe('0.001')
+  })
+})
+
 test.describe('Take orders', () => {
   test('Take Market sends a tp trigger and accepts a decimal trigger price', async ({ page }) => {
     await installPosition(page)

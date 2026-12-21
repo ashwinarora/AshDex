@@ -55,6 +55,10 @@ export const marketPriceWithSlippage = (
 export type OutcomeOrderValidation =
   | { ok: true; price: string; size: string; notional: number }
   | { ok: false; reason: string }
+  /** Well formed, but against a rule Hyperliquid enforces: warned about, still sent. */
+  | { ok: false; reason: string; sendable: true; price: string; size: string; notional: number }
+
+export const OUTCOME_MIN_VALUE_REASON = `Minimum order value is $${OUTCOME_MIN_NOTIONAL_USD}`
 
 export const validateOutcomeOrder = ({
   price,
@@ -75,11 +79,12 @@ export const validateOutcomeOrder = ({
   if (!s) return { ok: false, reason: 'Enter a size of at least 1 share' }
   const p = formatOutcomePrice(price)
   const notional = Number(p) * Number(s)
-  if (notional < OUTCOME_MIN_NOTIONAL_USD)
-    return { ok: false, reason: `Minimum order value is $${OUTCOME_MIN_NOTIONAL_USD}` }
+  const sendable = { ok: false, sendable: true, price: p, size: s, notional } as const
+  if (notional < OUTCOME_MIN_NOTIONAL_USD) return { ...sendable, reason: OUTCOME_MIN_VALUE_REASON }
   if (available !== undefined) {
-    if (isBuy && notional > available + 1e-9) return { ok: false, reason: 'Insufficient balance' }
-    if (!isBuy && Number(s) > available + 1e-9) return { ok: false, reason: 'Insufficient shares' }
+    if (isBuy && notional > available + 1e-9) return { ...sendable, reason: 'Insufficient balance' }
+    if (!isBuy && Number(s) > available + 1e-9)
+      return { ...sendable, reason: 'Insufficient shares' }
   }
   return { ok: true, price: p, size: s, notional }
 }

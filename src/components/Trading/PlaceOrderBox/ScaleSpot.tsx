@@ -102,10 +102,14 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
       isSpot: true
     })
     const problem = validateScaleOrders(ordersData, totalOrders)
-    if (problem) {
+    // Only an empty batch can't be sent; Hyperliquid decides on the rest.
+    if (problem && ordersData.length === 0) {
       toast.error(problem)
       return
     }
+    if (problem) toast.warning(problem)
+    if (totalSize > Number(maxAllowed))
+      toast.warning('Above your available balance; Hyperliquid may refuse it')
     await submitScaleOrders({
       client: sdkL1ActionClient,
       orders: ordersData,
@@ -394,12 +398,7 @@ const ScaleSpot = ({ selectedAsset, isRTL }: IPlaceOrderProps) => {
               {'Enable Trading'}
             </Button>
           ) : (
-            <Button
-              className="w-full"
-              onClick={handleSubmit}
-              type="submit"
-              disabled={totalSize! > Number(maxAllowed)}
-            >
+            <Button className="w-full" onClick={handleSubmit} type="submit" disabled={!totalSize}>
               {isBuy ? 'Scale Buy' : 'Scale Sell'} ({totalOrders} {'Orders'})
             </Button>
           )}
