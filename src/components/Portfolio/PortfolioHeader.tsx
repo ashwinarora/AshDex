@@ -4,11 +4,12 @@ import DepositModal from '@/components/DepositWithdraw/DepositModal'
 import SendModal from '@/components/UserData/component/SendModal'
 import { Button } from '../ui/button'
 import WithdrawModal from '../DepositWithdraw/WithdrawModal'
-import { IconCash, IconSettings, IconTransfer } from '@tabler/icons-react'
+import { IconArrowsExchange, IconCash, IconSettings, IconTransfer } from '@tabler/icons-react'
 import { useScreenSize } from '@/hooks/useScreenSize'
 import SpotToPerpTransferModal from '../UserData/component/transfers/spot-to-perp'
 import SpotToEvmTransferModal from '../UserData/component/transfers/spot-to-evm'
 import AccountTypeModal from './AccountTypeModal'
+import StableSwapModal from './StableSwapModal'
 import { cn } from '@/lib/utils'
 import { useIsUnified } from '@/store/HyperliquidStore'
 import { WalletActionOrTreasuryLink } from '@/components/Treasury/TreasuryLinkOut'
@@ -25,7 +26,8 @@ const PortfolioHeader = () => {
     spotToEvm: false,
     withdraw: false,
     send: false,
-    accountType: false
+    accountType: false,
+    swap: false
   })
 
   if (isMobile) {
@@ -106,6 +108,14 @@ const PortfolioHeader = () => {
                 <p>{'Spot'}</p>
               </Button>
             </WalletActionOrTreasuryLink>
+            <Button
+              className={cn('flex-1 w-full', isRTL && 'flex-row-reverse')}
+              variant={'outline'}
+              onClick={() => setIsModalOpen({ ...isModalOpen, swap: true })}
+            >
+              <IconArrowsExchange className="size-3" />
+              {'Swap Stablecoins'}
+            </Button>
             <WalletActionOrTreasuryLink
               kind={'withdraw3'}
               label="Withdraw"
@@ -166,6 +176,12 @@ const PortfolioHeader = () => {
           <AccountTypeModal
             isOpen={isModalOpen.accountType}
             onClose={() => setIsModalOpen({ ...isModalOpen, accountType: false })}
+          />
+        )}
+        {isModalOpen.swap && (
+          <StableSwapModal
+            isOpen={isModalOpen.swap}
+            onClose={() => setIsModalOpen({ ...isModalOpen, swap: false })}
           />
         )}
       </>
@@ -234,6 +250,14 @@ const PortfolioHeader = () => {
               <p>{'Spot'}</p>
             </Button>
           </WalletActionOrTreasuryLink>
+          <Button
+            className="w-fit"
+            variant={'outline'}
+            onClick={() => setIsModalOpen({ ...isModalOpen, swap: true })}
+          >
+            <IconArrowsExchange className="size-4" />
+            {'Swap Stablecoins'}
+          </Button>
           <WalletActionOrTreasuryLink
             kind={'sendUsdc'}
             label="Send"
@@ -301,6 +325,12 @@ const PortfolioHeader = () => {
         <AccountTypeModal
           isOpen={isModalOpen.accountType}
           onClose={() => setIsModalOpen({ ...isModalOpen, accountType: false })}
+        />
+      )}
+      {isModalOpen.swap && (
+        <StableSwapModal
+          isOpen={isModalOpen.swap}
+          onClose={() => setIsModalOpen({ ...isModalOpen, swap: false })}
         />
       )}
     </>
