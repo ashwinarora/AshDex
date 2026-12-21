@@ -13,6 +13,23 @@ import type { OutcomeTemplate, RawOutcomeMeta } from '@/utils/outcomes/types'
  * The catalog is refetched whenever the store's `outcomeMetaVersion` ticks,
  * which the `outcomeMetaUpdates` WS subscription bumps on create/settle events.
  */
+// Every caller of the hook gets the same React Query data objects, so resolve once
+// per (meta, templates) pair instead of once per mounted component.
+let shared: {
+  meta: RawOutcomeMeta | undefined
+  templates: OutcomeTemplate[] | undefined
+  resolved: ResolvedOutcomeMeta
+} | null = null
+const resolveShared = (
+  meta: RawOutcomeMeta | undefined,
+  templates: OutcomeTemplate[] | undefined
+): ResolvedOutcomeMeta => {
+  if (!shared || shared.meta !== meta || shared.templates !== templates) {
+    shared = { meta, templates, resolved: resolveOutcomeMeta(meta, templates) }
+  }
+  return shared.resolved
+}
+
 export const useOutcomeMeta = () => {
   const { sdkInfoClient, outcomeMetaVersion } = useHyperliquidStore(
     useShallow((state) => ({
@@ -51,7 +68,7 @@ export const useOutcomeMeta = () => {
   }, [outcomeMetaVersion, refetchMeta])
 
   const resolved: ResolvedOutcomeMeta = useMemo(
-    () => resolveOutcomeMeta(metaQuery.data, templatesQuery.data),
+    () => resolveShared(metaQuery.data, templatesQuery.data),
     [metaQuery.data, templatesQuery.data]
   )
 

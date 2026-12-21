@@ -69,27 +69,41 @@ export type FormatOptions = {
   timeZone?: string
 }
 
+// Building an Intl.DateTimeFormat is expensive and the catalog formats hundreds of
+// dates on every resolve, so keep one formatter per (style, zone).
+const formatters = new Map<string, Intl.DateTimeFormat>()
+const cachedFormatter = (
+  style: string,
+  options: Intl.DateTimeFormatOptions,
+  timeZone: string | undefined
+): Intl.DateTimeFormat => {
+  const key = `${style}|${timeZone ?? ''}`
+  let formatter = formatters.get(key)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', { ...options, timeZone })
+    formatters.set(key, formatter)
+  }
+  return formatter
+}
+
 /** "Sep 20 at 11:30 AM" in the requested (or local) zone — mirrors the official app. */
 export const formatDateTimeLabel = (ms: number, opts: FormatOptions = {}): string => {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: opts.timeZone
-  }).formatToParts(new Date(ms))
+  const parts = cachedFormatter(
+    'dateTime',
+    { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true },
+    opts.timeZone
+  ).formatToParts(new Date(ms))
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
   return `${get('month')} ${get('day')} at ${get('hour')}:${get('minute')} ${get('dayPeriod')}`
 }
 
 /** "Sep 20" in the requested (or local) zone. */
 export const formatDateLabel = (ms: number, opts: FormatOptions = {}): string => {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: opts.timeZone
-  }).formatToParts(new Date(ms))
+  const parts = cachedFormatter(
+    'date',
+    { month: 'short', day: 'numeric' },
+    opts.timeZone
+  ).formatToParts(new Date(ms))
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
   return `${get('month')} ${get('day')}`
 }
