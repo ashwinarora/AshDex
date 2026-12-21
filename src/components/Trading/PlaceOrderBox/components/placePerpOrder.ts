@@ -204,7 +204,8 @@ export const placePerpOrder = async ({
       : undefined
   })
 
-  if (main?.kind === 'filled') {
+  // A reduce-only fill closes (part of) a position; it never opens one.
+  if (main?.kind === 'filled' && !isReduceOnly) {
     pushNewPosition({
       type: 'oneWay',
       position: {

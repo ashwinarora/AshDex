@@ -74,14 +74,24 @@ const ReversePositionModal = ({
   const absSize = normalizeDecimalString(Math.abs(Number(position.szi)).toFixed(szDecimals))
 
   const submit = async () => {
-    if (!sdkL1ActionClient || assetIndex < 0) return
+    // Always close on the way out: with confirmation off the dialog is never
+    // shown, and an `isOpen` left true would swallow the next Reverse click.
+    if (!sdkL1ActionClient || assetIndex < 0) {
+      toast.error('Trading is not ready yet; try again in a moment')
+      onClose()
+      return
+    }
     const price = marketBoundPrice({
       referencePx: allMids[coin],
       isBuy: !isLong,
       slippagePct: DEFAULT_MARKET_SLIPPAGE_PCT,
       szDecimals
     })
-    if (!price) return
+    if (!price) {
+      toast.error(`No market price for ${splitPerpCoin(coin).base} yet; try again in a moment`)
+      onClose()
+      return
+    }
     setBusy(true)
     const toastId = toast.loading('Reversing position...')
     let resultOrError: unknown

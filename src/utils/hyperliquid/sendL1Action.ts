@@ -1,10 +1,11 @@
 import { ApiRequestError, type ExchangeClient } from '@nktkas/hyperliquid'
 import { signL1Action } from '@nktkas/hyperliquid/signing'
 
-// Nonces must be unique and increasing per signer; the SDK keeps its own
-// counter, so stay strictly above both it (Date.now()) and our last nonce.
+// Nonces must be unique per signer. The agent ExchangeClient is created with
+// `nonceManager: agentNonce` too, so SDK calls and the actions sent here draw
+// from one counter and can't collide within the same millisecond.
 let lastNonce = 0
-const nextNonce = () => {
+export const agentNonce = () => {
   lastNonce = Math.max(Date.now(), lastNonce + 1)
   return lastNonce
 }
@@ -30,7 +31,7 @@ export async function sendL1Action<T = unknown>(
   }
   if (!config.wallet) throw new Error('This action needs a single-wallet (agent) client')
 
-  const nonce = nextNonce()
+  const nonce = agentNonce()
   const vaultAddress = config.defaultVaultAddress
   const expiresAfter =
     typeof config.defaultExpiresAfter === 'function'

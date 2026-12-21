@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   canonicalPerpCoin,
+  dexCollateralSource,
   hip3AssetId,
   isHip3Coin,
   isIsolatedOnly,
@@ -108,5 +109,17 @@ describe('coin helpers', () => {
     expect(isIsolatedOnly({ ...u('a'), marginMode: 'strictIsolated' })).toBe(true)
     expect(isIsolatedOnly({ ...u('a'), onlyIsolated: true })).toBe(true)
     expect(isIsolatedOnly(u('a'))).toBe(false)
+  })
+})
+
+describe('dexCollateralSource', () => {
+  it('moves USDC from the main perp dex on manual accounts', () => {
+    expect(dexCollateralSource({ isUnified: false, collateralToken: 0 })).toBe('')
+  })
+  it('moves any other collateral (e.g. USDH) from spot: the main dex only holds USDC', () => {
+    expect(dexCollateralSource({ isUnified: false, collateralToken: 360 })).toBe('spot')
+  })
+  it('always uses spot on unified accounts', () => {
+    expect(dexCollateralSource({ isUnified: true, collateralToken: 0 })).toBe('spot')
   })
 })

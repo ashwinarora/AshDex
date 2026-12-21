@@ -27,6 +27,7 @@ import {
 } from '@/utils/treasury/agentKey'
 import { savePersistedTreasury } from '@/utils/treasury/persist'
 import { mergeAssetCtxs, mergePerpMetas, type MergedPerpMeta, type PerpDexInfo } from '@/utils/hip3'
+import { agentNonce } from '@/utils/hyperliquid/sendL1Action'
 
 export type AccountAbstractionMode = 'disabled' | 'unifiedAccount' | 'portfolioMargin'
 
@@ -306,7 +307,8 @@ const store = combine<HyperliquidState, HyperliquidActions>(
         sdkL1ActionClient: new hl.ExchangeClient({
           transport: state.sdkTransport,
           wallet: agentWallet,
-          defaultExpiresAfter: delayProtectionExpiry
+          defaultExpiresAfter: delayProtectionExpiry,
+          nonceManager: agentNonce
         })
       }))
     },
@@ -608,6 +610,12 @@ const store = combine<HyperliquidState, HyperliquidActions>(
       set((state) => {
         if (!state.clearingHouseState) {
           return state // Don't update if clearingHouseState is null
+        }
+        // Only a brand-new position can be guessed from a fill; adding to,
+        // reducing or flipping one waits for the next clearinghouse frame.
+        const coin = position.position.coin
+        if (state.clearingHouseState.assetPositions.some((p) => p.position.coin === coin)) {
+          return state
         }
         return {
           clearingHouseState: {

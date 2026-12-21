@@ -154,3 +154,16 @@ export function mergeAssetCtxs<T>(
   }
   return out
 }
+
+/**
+ * Where a HIP-3 dex's collateral is moved from (and back to) with `sendAsset`:
+ * `''` is the main perp dex, which only holds USDC; everything else (and every
+ * token on unified accounts) lives in spot.
+ */
+export const dexCollateralSource = ({
+  isUnified,
+  collateralToken
+}: {
+  isUnified: boolean
+  collateralToken: number
+}): '' | 'spot' => (isUnified || collateralToken !== 0 ? 'spot' : '')

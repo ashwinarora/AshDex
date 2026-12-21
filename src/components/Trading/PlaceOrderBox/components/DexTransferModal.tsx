@@ -18,6 +18,7 @@ import { useSpotMeta } from '@/hooks/useSpotMeta'
 import { useTradingAccount } from '@/hooks/useTradingAccount'
 import { toastSdkError } from '@/lib/toastSdkError'
 import { isPriceDraft } from '@/utils/orders/trigger'
+import { dexCollateralSource } from '@/utils/hip3'
 
 /**
  * Move collateral between the account and a HIP-3 dex. Some dexes keep their
@@ -53,21 +54,20 @@ const DexTransferModal = ({
 
   const token = spotMeta?.tokens.find((t) => t.index === collateralToken)
   const tokenName = token?.name ?? 'USDC'
-  // Unified accounts keep collateral in spot; manual accounts in the main perp dex.
-  const sourceAccount = isUnified ? 'spot' : ''
+  const sourceAccount = dexCollateralSource({ isUnified, collateralToken })
 
   const available = useMemo(() => {
     if (direction === 'out') return Number(dexClearingHouseStates[dex]?.withdrawable ?? 0)
-    if (isUnified) {
+    if (sourceAccount === 'spot') {
       const bal = spotState.balances.find((b) => 'token' in b && b.token === collateralToken)
       return bal ? Number(bal.total) - Number(bal.hold) : 0
     }
-    return collateralToken === 0 ? Number(mainClearingHouseState?.withdrawable ?? 0) : 0
+    return Number(mainClearingHouseState?.withdrawable ?? 0)
   }, [
     direction,
     dexClearingHouseStates,
     dex,
-    isUnified,
+    sourceAccount,
     spotState,
     collateralToken,
     mainClearingHouseState
