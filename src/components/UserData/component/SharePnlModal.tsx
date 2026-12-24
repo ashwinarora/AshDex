@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useHyperliquidStore } from '@/store/HyperliquidStore'
 import { pnlCard, shareText, type PnlCard } from '@/utils/pnlCard'
+import { SHARE_URL, X_POST_URL } from '@/config/noContact'
 
 type Position = ClearinghouseStateResponse['assetPositions'][number]['position']
 
@@ -73,7 +74,7 @@ function draw(ctx: CanvasRenderingContext2D, card: PnlCard, showPnl: boolean, no
   ctx.font = '500 26px Inter, system-ui, sans-serif'
   ctx.fillStyle = '#8b929e'
   ctx.textAlign = 'right'
-  ctx.fillText('ashdex.app', W - 64, 590)
+  ctx.fillText(SHARE_URL.replace('https://', ''), W - 64, 590)
   ctx.textAlign = 'left'
 }
 
@@ -134,10 +135,10 @@ const SharePnlModal = ({ position, onClose }: { position?: Position; onClose: ()
   }
 
   const shareOnX = () => {
-    if (!card || !position) return
-    const url = `https://ashdex.app/${encodeURIComponent(position.coin)}`
+    if (!X_POST_URL || !card || !position) return
+    const url = `${SHARE_URL}/${encodeURIComponent(position.coin)}`
     window.open(
-      `https://x.com/intent/post?text=${encodeURIComponent(shareText(card, showPnl))}&url=${encodeURIComponent(url)}`,
+      `${X_POST_URL}?text=${encodeURIComponent(shareText(card, showPnl))}&url=${encodeURIComponent(url)}`,
       '_blank',
       'noopener,noreferrer'
     )
@@ -180,7 +181,7 @@ const SharePnlModal = ({ position, onClose }: { position?: Position; onClose: ()
           <Button variant="outline" onClick={copy}>
             {'Copy image'}
           </Button>
-          <Button onClick={shareOnX}>{'Share on X'}</Button>
+          {X_POST_URL && <Button onClick={shareOnX}>{'Share on X'}</Button>}
         </div>
       </DialogContent>
     </Dialog>

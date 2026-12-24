@@ -65,6 +65,7 @@ export const HYPERLIQUID_NETWORK: 'mainnet' | 'testnet' = isTestnet ? 'testnet' 
 export const HLTOOLS_APP_URL = (process.env.NEXT_PUBLIC_HLTOOLS_URL ?? '').trim()
 
 // Sibling deployments used by the header network switch. Unset = button hidden.
+// Always empty in no-contact mode: next.config.ts blanks both (see src/config/siteLinks.ts).
 export const MAINNET_APP_URL = (process.env.NEXT_PUBLIC_MAINNET_APP_URL ?? '').trim()
 export const TESTNET_APP_URL = (process.env.NEXT_PUBLIC_TESTNET_APP_URL ?? '').trim()
 
