@@ -29,8 +29,8 @@ const args = process.argv.slice(2)
 const skipBuild = args.includes('--no-build')
 const portArg = args.includes('--port') ? Number(args[args.indexOf('--port') + 1]) : undefined
 
-// A normal-deployment domain of any of my sites is forbidden; its `showcase.` deployment is
-// the no-contact one and is allowed. "showcase.ashdex.app" contains "ashdex.app", so the
+// A normal-deployment domain of any of my sites is forbidden; its `fiverr.` deployment is
+// the no-contact one and is allowed. "fiverr.ashdex.app" contains "ashdex.app", so the
 // pattern excludes that prefix, and "testnet.ashdex.app" (a normal site) still matches.
 const NORMAL_DOMAINS = [
   'ashwinarora.com',
@@ -60,7 +60,7 @@ const FORBIDDEN = [
   { name: 'discord', pattern: /discord/gi },
   ...NORMAL_DOMAINS.map((domain) => ({
     name: `normal domain ${domain}`,
-    pattern: new RegExp(`(?<!showcase\\.)(?<![a-z0-9-])${escape(domain)}`, 'gi')
+    pattern: new RegExp(`(?<!fiverr\\.)(?<![a-z0-9-])${escape(domain)}`, 'gi')
   }))
 ]
 

@@ -28,21 +28,19 @@ describe('noContactBuildEnv', () => {
     expect(noContactBuildEnv('false')).toEqual(noContactBuildEnv(undefined))
   })
 
-  it('links to the showcase hl-tools site in no-contact mode', () => {
+  it('links to the Fiverr hl-tools site in no-contact mode', () => {
     const env = noContactBuildEnv('true')
     expect(env.NEXT_PUBLIC_NO_CONTACT).toBe('true')
-    expect(env.NEXT_PUBLIC_HLTOOLS_PROMO_URL).toBe('https://showcase.hltools.tech')
-    expect(env.NEXT_PUBLIC_HLTOOLS_URL).toBe('https://showcase.hltools.tech')
+    expect(env.NEXT_PUBLIC_HLTOOLS_PROMO_URL).toBe('https://fiverr.hltools.tech')
+    expect(env.NEXT_PUBLIC_HLTOOLS_URL).toBe('https://fiverr.hltools.tech')
   })
 
-  it('links the footer credit to the showcase portfolio in no-contact mode', () => {
-    expect(noContactBuildEnv('true').NEXT_PUBLIC_AUTHOR_URL).toBe(
-      'https://showcase.ashwinarora.com'
-    )
+  it('links the footer credit to the Fiverr portfolio in no-contact mode', () => {
+    expect(noContactBuildEnv('true').NEXT_PUBLIC_AUTHOR_URL).toBe('https://fiverr.ashwinarora.com')
   })
 
-  it('names the showcase site on shared PnL cards in no-contact mode', () => {
-    expect(noContactBuildEnv('true').NEXT_PUBLIC_SHARE_URL).toBe('https://showcase.ashdex.app')
+  it('names the Fiverr site on shared PnL cards in no-contact mode', () => {
+    expect(noContactBuildEnv('true').NEXT_PUBLIC_SHARE_URL).toBe('https://fiverr.ashdex.app')
   })
 
   it('leaves out Share on X in no-contact mode', () => {
@@ -68,9 +66,9 @@ describe('noContactBuildEnv', () => {
 })
 
 describe('siteLinks', () => {
-  it('pairs every normal site with its showcase deployment', () => {
-    for (const { normal, showcase } of Object.values(siteLinks)) {
-      expect(showcase).toBe(normal.replace('https://', 'https://showcase.'))
+  it('pairs every normal site with its Fiverr deployment', () => {
+    for (const { normal, fiverr } of Object.values(siteLinks)) {
+      expect(fiverr).toBe(normal.replace('https://', 'https://fiverr.'))
     }
   })
 })

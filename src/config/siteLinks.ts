@@ -8,14 +8,14 @@
  */
 export const siteLinks = {
   /**
-   * Faucet dialog promo (`HlToolsPromo`). In no-contact mode the showcase URL also replaces
+   * Faucet dialog promo (`HlToolsPromo`). In no-contact mode the Fiverr URL also replaces
    * `NEXT_PUBLIC_HLTOOLS_URL` (treasury links, `src/utils/constants.ts`).
    */
-  hlTools: { normal: 'https://hltools.tech', showcase: 'https://showcase.hltools.tech' },
+  hlTools: { normal: 'https://hltools.tech', fiverr: 'https://fiverr.hltools.tech' },
   /** Footer credit "Built with ♥ by Ashwin Arora" (`FooterCompact`). */
-  author: { normal: 'https://ashwinarora.com', showcase: 'https://showcase.ashwinarora.com' },
+  author: { normal: 'https://ashwinarora.com', fiverr: 'https://fiverr.ashwinarora.com' },
   /** AshDex itself, as named on the Share PnL card and in its post (`SharePnlModal`). */
-  ashdex: { normal: 'https://ashdex.app', showcase: 'https://showcase.ashdex.app' }
+  ashdex: { normal: 'https://ashdex.app', fiverr: 'https://fiverr.ashdex.app' }
 } as const
 
 /**
@@ -34,7 +34,7 @@ export const isNoContact = (value: string | undefined): boolean => value === 'tr
  * over the same names in the environment. That matters for the sibling-deployment URLs
  * behind the header network switch and for `NEXT_PUBLIC_HLTOOLS_URL` (treasury links): a
  * no-contact environment is created by copying the production variables, and those URLs are
- * normal-mode sites, so they are blanked or pointed at the showcase site here rather than
+ * normal-mode sites, so they are blanked or pointed at the Fiverr site here rather than
  * trusted to be unset. Normal mode does not set them, so the deployment's own values apply.
  */
 export const noContactBuildEnv = (value: string | undefined): Record<string, string> => {
@@ -50,12 +50,12 @@ export const noContactBuildEnv = (value: string | undefined): Record<string, str
 
   return {
     NEXT_PUBLIC_NO_CONTACT: 'true',
-    NEXT_PUBLIC_HLTOOLS_PROMO_URL: siteLinks.hlTools.showcase,
-    NEXT_PUBLIC_AUTHOR_URL: siteLinks.author.showcase,
-    NEXT_PUBLIC_SHARE_URL: siteLinks.ashdex.showcase,
+    NEXT_PUBLIC_HLTOOLS_PROMO_URL: siteLinks.hlTools.fiverr,
+    NEXT_PUBLIC_AUTHOR_URL: siteLinks.author.fiverr,
+    NEXT_PUBLIC_SHARE_URL: siteLinks.ashdex.fiverr,
     NEXT_PUBLIC_X_POST_URL: '',
     // Treasury links and the handoff target: production's value (hltools.tech) is copied in.
-    NEXT_PUBLIC_HLTOOLS_URL: siteLinks.hlTools.showcase,
+    NEXT_PUBLIC_HLTOOLS_URL: siteLinks.hlTools.fiverr,
     NEXT_PUBLIC_MAINNET_APP_URL: '',
     NEXT_PUBLIC_TESTNET_APP_URL: ''
   }

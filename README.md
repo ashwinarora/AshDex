@@ -42,13 +42,13 @@ This repo builds two kinds of deployment from the same branch. The only differen
 | `NO_CONTACT`                  | Deployment                         | Result                                                                                     |
 | ----------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------ |
 | unset, or anything but `true` | `ashdex.app`, `testnet.ashdex.app` | The normal site                                                                            |
-| `true`                        | `showcase.ashdex.app`              | Identical, except a visitor has no way to contact me and no link to any of my normal sites |
+| `true`                        | `fiverr.ashdex.app`                | Identical, except a visitor has no way to contact me and no link to any of my normal sites |
 
 In no-contact mode:
 
-- the hl-tools promo in the testnet faucet dialog links to `https://showcase.hltools.tech` instead of `https://hltools.tech`;
-- the treasury links (and the hand-off to hl-tools) go to `https://showcase.hltools.tech`: `NEXT_PUBLIC_HLTOOLS_URL` is forced to it, whatever value was copied from production;
-- the footer credit "Built with ♥ by Ashwin Arora" links to my showcase portfolio, `https://showcase.ashwinarora.com`, instead of `https://ashwinarora.com`;
+- the hl-tools promo in the testnet faucet dialog links to `https://fiverr.hltools.tech` instead of `https://hltools.tech`;
+- the treasury links (and the hand-off to hl-tools) go to `https://fiverr.hltools.tech`: `NEXT_PUBLIC_HLTOOLS_URL` is forced to it, whatever value was copied from production;
+- the footer credit "Built with ♥ by Ashwin Arora" links to my Fiverr portfolio, `https://fiverr.ashwinarora.com`, instead of `https://ashwinarora.com`;
 - the header network switch is not rendered, because the other network's deployment is a normal site. `NEXT_PUBLIC_MAINNET_APP_URL` and `NEXT_PUBLIC_TESTNET_APP_URL` are ignored even when they are set;
 - every response is `noindex` (the robots meta tag, plus an `X-Robots-Tag` header).
 
@@ -56,21 +56,21 @@ All of it is decided at build time, so the normal URLs are absent from the HTML 
 
 ### Where it lives
 
-| File                           | Role                                                                                                                                                                                                              |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/config/noContact.ts`      | **The flag.** Exports `NO_CONTACT` and the links to my sites (`HLTOOLS_URL`, `AUTHOR_URL`, `SHARE_URL`). The only place the app learns which deployment it is                                                     |
-| `src/config/siteLinks.ts`      | Both URL sets (normal and showcase) for every link to another of my sites, and `noContactBuildEnv`, which selects one. Nothing in the app imports this file                                                       |
-| `next.config.ts`               | Reads `NO_CONTACT`, injects the selected values as build-time constants (`env`), forces `NEXT_PUBLIC_HLTOOLS_URL` to the showcase hl-tools, blanks the sibling deployment URLs and adds the `X-Robots-Tag` header |
-| `scripts/check-no-contact.mjs` | `bun run check:no-contact`                                                                                                                                                                                        |
+| File                           | Role                                                                                                                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/config/noContact.ts`      | **The flag.** Exports `NO_CONTACT` and the links to my sites (`HLTOOLS_URL`, `AUTHOR_URL`, `SHARE_URL`). The only place the app learns which deployment it is                                                   |
+| `src/config/siteLinks.ts`      | Both URL sets (normal and Fiverr) for every link to another of my sites, and `noContactBuildEnv`, which selects one. Nothing in the app imports this file                                                       |
+| `next.config.ts`               | Reads `NO_CONTACT`, injects the selected values as build-time constants (`env`), forces `NEXT_PUBLIC_HLTOOLS_URL` to the Fiverr hl-tools, blanks the sibling deployment URLs and adds the `X-Robots-Tag` header |
+| `scripts/check-no-contact.mjs` | `bun run check:no-contact`                                                                                                                                                                                      |
 
 ### Rules for future changes
 
 1. **Gate anything that leads to me on `NO_CONTACT`, in the JSX**: `{!NO_CONTACT && <NetworkSwitchButton />}`. That covers an email address, a social or GitHub link, a feedback form, a chat widget, a calendar link and "hire me" copy. `NO_CONTACT` is a build-time constant, so the bundler deletes the whole branch; the check tells you if it did not.
 2. **Never hard-code a link to another of my sites, or to this site's other deployments.** Add both URLs to `src/config/siteLinks.ts`, select one in `noContactBuildEnv`, and export it from `src/config/noContact.ts`. A URL picked at run time from an object that holds both would still ship both, which is why the selection happens in `next.config.ts`.
-3. **Do not add a second variable.** Everything is derived from `NO_CONTACT`. A no-contact environment is created by copying the production variables, so a variable that points at a normal site has to be blanked or pointed at its showcase deployment in `noContactBuildEnv`, as the two `NEXT_PUBLIC_*_APP_URL` variables (blanked) and `NEXT_PUBLIC_HLTOOLS_URL` (showcase) are. In normal mode `noContactBuildEnv` leaves those variables alone, so the deployment's own values apply.
+3. **Do not add a second variable.** Everything is derived from `NO_CONTACT`. A no-contact environment is created by copying the production variables, so a variable that points at a normal site has to be blanked or pointed at its Fiverr deployment in `noContactBuildEnv`, as the two `NEXT_PUBLIC_*_APP_URL` variables (blanked) and `NEXT_PUBLIC_HLTOOLS_URL` (Fiverr) are. In normal mode `noContactBuildEnv` leaves those variables alone, so the deployment's own values apply.
 4. **Copy that invites contact needs a second wording** that reads complete without it: `NO_CONTACT ? '…' : '…'`.
 5. **Images are yours to check.** The script reads text, not pixels. `src/app/opengraph-image.tsx` and any new screenshot must not show a link, a handle or an address.
-6. **Run `bun run check:no-contact` before pushing.** It builds with `NO_CONTACT=true` twice (mainnet, then testnet for the faucet promo), scans `.next/static`, `public` and the prerendered pages, then starts `next start` and scans every route as HTML and as RSC. It fails on email addresses, `mailto:`, `tel:`, Calendly, Telegram, WhatsApp, LinkedIn, X/Twitter, Discord, my GitHub, the normal domains of my sites (a `showcase.` prefix is allowed) and a missing `noindex`. There is no CI in this repo, so this is the check. It builds into `.next`, so stop `bun dev` first.
+6. **Run `bun run check:no-contact` before pushing.** It builds with `NO_CONTACT=true` twice (mainnet, then testnet for the faucet promo), scans `.next/static`, `public` and the prerendered pages, then starts `next start` and scans every route as HTML and as RSC. It fails on email addresses, `mailto:`, `tel:`, Calendly, Telegram, WhatsApp, LinkedIn, X/Twitter, Discord, my GitHub, the normal domains of my sites (a `fiverr.` prefix is allowed) and a missing `noindex`. There is no CI in this repo, so this is the check. It builds into `.next`, so stop `bun dev` first.
 7. **Keep the allowlist narrow.** The wallet and bridge libraries ship strings such as "discord" and "telegram". Each `ALLOWED` entry in the script names one finding, the vendor chunks it may be in and the exact vendor text the match must sit inside, with the reason. Never allow a whole file, and never allow anything under `chunks/app/`.
 
 ### Deploying it
